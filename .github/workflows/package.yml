@@ -9,6 +9,8 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: xcode-27
     timeout-minutes: 25
+    # The Xcode that built the released packages; another one gives another sum.
+    env: {DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer}
     permissions: {contents: write}
     steps:
       - uses: actions/checkout@v4

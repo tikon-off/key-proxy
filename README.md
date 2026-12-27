@@ -73,7 +73,7 @@ The types are `no_key`, `switched_off`, `path_not_allowed`, `caller_not_allowed`
 
 All of it is in `/Library/KeyProxy` and belongs to root. [docs/plan.md](docs/plan.md) explains why it is made this way.
 
-`package/build.sh` builds the package, `swift test` runs the tests, and `Tests/mac.sh` attacks an installed copy inside a virtual Mac that is thrown away afterwards. The same commit and the same Xcode give a package with the same sum. `swift run Render <folder>` draws every screen; the keys and requests in them and in `design/` are made up.
+`package/build.sh` builds the package, `swift test` runs the tests, and `Tests/mac.sh` attacks an installed copy inside a virtual Mac that is thrown away afterwards. The same commit and the same Xcode (27.2, as in the workflow) give a package with the same sum. `swift run Render <folder>` draws every screen; the keys and requests in them and in `design/` are made up.
 
 ## License
 
