@@ -1,0 +1,120 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Shared
+@testable import UI
+
+@Test func ownServicesGetALatinAddress() {
+    #expect(Rules.address(from: "Погода в Париже") == "pogoda-v-parizhe")
+    func problem(_ title: String, host: String = "api.weather.example", header: String = "X-Key", paths: [String] = []) -> String? {
+        Rules.problem(with: Service(id: Rules.address(from: title), title: title, host: host, header: header, paths: paths),
+                      among: [Service(id: "pogoda", title: "Погода", host: "a.example")])
+    }
+    #expect(problem("Карта") == nil)
+    #expect(problem("погода")?.contains("/pogoda уже занят") == true)
+    #expect(problem("OpenAI")?.contains("/openai уже занят") == true)
+    for bad in ["", "Карта\nВключить", "Карта «x»", "v1", "123", String(repeating: "к", count: 31)] { #expect(problem(bad) != nil, "\(bad)") }
+    for bad in ["a", "http://a.example", "a.example/x", "a.example:99999", "a.example {", "аpi.example"] { #expect(problem("Карта", host: bad) != nil, "\(bad)") }
+    #expect(problem("Карта", header: "X-Key\nHost") != nil && problem("Карта", paths: ["/a b"]) != nil)
+    for (text, host, base) in [(" https://API.weather.example/ ", "api.weather.example", ""), ("https://openrouter.ai/api/v1", "openrouter.ai", "/api/v1"),
+                               ("https://a.example/v1/chat/completions", "a.example", "/v1")] {
+        #expect(Rules.address(pasted: text) == (host, base))
+    }
+}
+
+@Test func aKeyForAnotherServiceIsStopped() {
+    #expect(Rules.problem(withKey: "fc-1234567890", for: "firecrawl") == nil)
+    #expect(Rules.problem(withKey: "sk-ant-1234567890", for: "openai") != nil)
+    #expect(Rules.problem(withKey: "1234567890", for: "tavily") != nil)
+    #expect(Rules.problem(withKey: "with space", for: "brave") != nil)
+    #expect(Rules.last4(of: "short") == "")
+}
+
+@Test func historySaysWhoRefusedAndWhy() throws {
+    let line = #"{"level":"info","ts":"2026-12-26T14:20:05.123+0100","msg":"handled request","duration":2.41,"status":STATUS,"method":"POST","path":"/firecrawl/v2/scrape","service":"firecrawl"REST}"#
+    func event(_ status: String, _ rest: String = "") -> Event? {
+        Event(line: Substring(line.replacingOccurrences(of: "STATUS", with: status).replacingOccurrences(of: "REST", with: rest)))
+    }
+    let done = try #require(event("200"))
+    #expect(done.action(.search) == "Чтение страницы" && !done.isRefusal && done.seconds == 2.41)
+    let limit = try #require(event("402").flatMap { Refusal($0, title: "Firecrawl", own: false) })
+    #expect(limit.who == "Отказал сам Firecrawl" && limit.why == "Закончился лимит.")
+    let off = try #require(event("403", #","refused":"switched_off""#).flatMap { Refusal($0, title: "Firecrawl", own: false) })
+    #expect(off.who == "Отказала Key Proxy" && off.why == "Firecrawl выключен." && off.offersToOpen)
+    #expect(Refusal(try #require(event("401")), title: "Погода", own: true)?.whatToDo.contains("как отправлять ключ") == true)
+    #expect(Event(line: #"{"level":"info","ts":"2026-12-26T14:20:05.123+0100","msg":"started"}"#) == nil)
+}
+
+@Test @MainActor func theMarkGoesAwayWhenSeenOrMended() {
+    let model = Model(dir: "/nowhere", helper: nil)
+    model.services = [known("brave")!]
+    model.seen = Date(timeIntervalSince1970: 0)
+    model.history = [Event(time: Date(), service: "brave", path: "/brave/x", status: 429)]
+    #expect(model.unseen != nil && model.isMarked("brave"))
+    model.history.insert(Event(time: Date(), service: "brave", path: "/brave/x"), at: 0)
+    #expect(!model.isMarked("brave"))
+    model.seen = Date().addingTimeInterval(1)
+    #expect(model.unseen == nil)
+}
+
+@Test func aModelOpensOnlyWhatAModelNeeds() {
+    let groq = Service.model(id: "groq", title: "Groq", host: "api.groq.com", base: "/openai/v1")
+    #expect(groq.paths.contains("/openai/v1/chat/completions") && groq.paths.contains("/openai/v1/messages") && groq.claude == "/openai")
+    #expect(Rules.problem(with: groq, among: []) == nil)
+    for base in ["/a/../b", "/a b", "/{file.x}", "v1", "/v1?x=1"] {
+        #expect(Rules.problem(with: .model(id: "groq", title: "Groq", host: "api.groq.com", base: base), among: []) != nil, "\(base)")
+    }
+    #expect(Service.model(id: "x", title: "X", host: "x.example", base: "/anthropic").paths.contains("/anthropic/v1/messages"))
+}
+
+@Test func aLocalModelStaysOnThisMac() {
+    func problem(_ host: String) -> String? { Rules.problem(with: .model(id: "own", title: "Own", host: host, base: "/v1", kind: .local), among: []) }
+    #expect(problem("127.0.0.1:8080") == nil)
+    for bad in ["127.0.0.1:8091", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1", "127.0.0.1:08091", "192.168.1.2:8080", "example.com:80", "127.0.0.1:80 "] { #expect(problem(bad) != nil, "\(bad)") }
+    for service in catalog { #expect(Rules.problem(withTargetOf: service) == nil && !(service.sort == .model && service.paths.isEmpty), "\(service.id)") }
+}
+
+@Test func theKindNamesTheRequest() {
+    func action(_ path: String, _ kind: Kind) -> String { Event(time: Date(), service: "x", method: "POST", path: "/x" + path).action(kind) }
+    #expect(action("/openai/v1/chat/completions", .model) == "Запрос к модели" && action("/api/tags", .local) == "Список моделей")
+    #expect(action("/anything", .search) == "Поиск" && action("/v1/messages", .other) == "POST /v1/messages")
+}
+
+@Test func theFormFillsInWhatIsKnown() {
+    for service in catalog {
+        let draft = Draft(kind: service.sort, choice: service.id)
+        #expect(draft.service.id == service.id && draft.service.host == service.host && draft.service.header == service.header, "\(service.id)")
+        #expect(draft.service.paths == service.paths && !draft.service.isElsewhere && !draft.service.opensMore, "\(service.id)")
+        #expect(Rules.problem(with: draft.service, among: []) == nil, "\(service.id)")
+    }
+    var draft = Draft(choice: "openai")
+    draft.address(typed: "https://api.example.com/openai/v1")
+    #expect(draft.service.isElsewhere && !draft.service.opensMore && draft.service.paths.contains("/openai/v1/chat/completions"))    // the paths follow
+    draft.paths += " /openai/v1/files"
+    draft.address(typed: "api.example.com/v2")
+    #expect(draft.service.opensMore && draft.paths.hasSuffix("/openai/v1/files"))    // the owner's own do not
+    draft.usual()
+    #expect(!draft.service.isElsewhere && !draft.service.opensMore && draft.address == "api.openai.com/v1")
+    draft.paths = ""
+    #expect(draft.service.opensMore)
+    var ollama = Draft(kind: .local, choice: "ollama")
+    ollama.address(typed: "example.com:80"); #expect(ollama.address == "127.0.0.1:11434")
+    ollama.address(typed: "127.0.0.1:8080"); #expect(ollama.service.host == "127.0.0.1:8080")
+}
+
+/// Two recordings from the Mac of the owner, where a click on the icon did not close the window.
+@Test func aClickClosesTheWindowTheOwnerSees() {
+    func window(_ number: Int, _ x: Double, _ y: Double, _ w: Double, _ h: Double, pid: Int? = nil, alpha: Double = 1, layer: Int = 0) -> [String: Any] {
+        [kCGWindowNumber as String: number, kCGWindowOwnerPID as String: pid ?? number, kCGWindowAlpha as String: alpha, kCGWindowLayer as String: layer,
+         kCGWindowBounds as String: CGRect(x: x, y: y, width: w, height: h).dictionaryRepresentation]
+    }
+    func closes(_ all: [[String: Any]], _ sinceKeyboard: TimeInterval = 60) -> Bool { clickCloses(1, in: all, sinceKeyboard: sinceKeyboard) }
+    let ours = window(1, 835, 231, 890, 608), iTerm = window(2, 2560, -251, 1920, 1050), electron = window(3, 0, 30, 2560, 1410)
+    #expect(closes([iTerm, ours, electron]))      // in front, but on the other display
+    #expect(!closes([iTerm, electron, ours]))
+    let monitor = window(4, 560, 310, 1302, 640)
+    #expect(closes([monitor, ours], 0.05))        // the click itself has raised it over ours
+    #expect(!closes([monitor, ours]))             // it was there before
+    #expect(closes([window(5, 900, 300, 300, 200, pid: 1), window(6, 0, 0, 2560, 1440, alpha: 0), window(7, 0, 0, 2560, 1440, layer: 101), ours]))
+    #expect(!closes([iTerm, electron]))           // not on the screen at all
+}

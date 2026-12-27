@@ -1,0 +1,80 @@
+# Key Proxy
+
+A Mac app that keeps API keys away from AI agents. Agents use a service through a local address; Key Proxy adds the key on the way, so an agent never sees it. You add, replace, delete and switch on keys in one window, and macOS asks for your password each time.
+
+The window is in Russian. It needs macOS 26 or later and Apple silicon.
+
+## What it does not protect from
+
+**No professional has audited this program.** It assumes that agents run under your own macOS account and can start programs, read your files and draw windows. Such an agent can still:
+
+- **Show a lying password window.** Any program can make macOS show a real password window with any text, or draw a copy of the Key Proxy window. If you type your password there, the agent becomes administrator and can read every key. Type it only right after your own click, and read what the window says will change. An agent can time its window to that click, so this lowers the risk but does not remove it. Running agents under another macOS account does more.
+- **Read the clipboard** while a key is on it. Key Proxy clears the clipboard after saving a key, but only if nothing else was copied since, and a program may have read it before that.
+- **Use every service that is switched on**, within its open paths, and spend its money.
+- **Get a key from a service that repeats request headers in its answers**, if all its paths are open.
+- **Read the history**: which services were used, when, on which paths and with what result. A path can say something itself, such as the name of a repository. Keys, questions and answers are not in it.
+- **Switch services off, close the window, fill the history**, and answer in place of Key Proxy while its service is stopped.
+- **Go around Key Proxy to a model on this Mac.** Ollama and LM Studio answer every program. Switching such a service off here closes only this route, unless the program itself demands a key and only Key Proxy has it. Such a key goes to whatever program holds that port at the time, so an agent that takes the port while yours is stopped can get it.
+- **Change the source or the package before you install it.** Check the sum below, and take it from someone who has read the code.
+
+System Integrity Protection must be on, as it is on every Mac unless somebody switched it off. With it, a debugger of the same account could not read a key from the window's memory; without it, it could.
+
+The package has no paid Apple signature, so macOS cannot tell you who made it.
+
+## Install
+
+1. Download `KeyProxy.archive` from the release and close your agents.
+2. In Terminal, put the release's SHA-256 in place of `SUM` and run this one command:
+
+```sh
+/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; D=/Library/KeyProxy/next; rm -rf $D; mkdir -p $D && cat > $D/a && echo "SUM  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < ~/Downloads/KeyProxy.archive; /usr/bin/sudo -k
+```
+
+It copies the package to a folder only root can write, checks that copy, and installs from it. With a wrong sum it stops. A key icon appears in the menu bar. The same command updates the program; keys, services and time limits stay. It also takes over the keys of the earlier `key-proxy` script.
+
+Remove it, keys included. At the end macOS may ask whether Terminal may administer the computer: that removes the empty service account, and you may refuse.
+
+```sh
+/usr/bin/sudo /Library/KeyProxy/helper uninstall
+```
+
+## Use a service
+
+Send requests to `http://127.0.0.1:8091/<service>/<path>` instead of the service's own address, without a key. `http://127.0.0.1:8091/` lists the services. The window shows the address of each one.
+
+The window offers these services, each with the address and the open paths from its vendor's own documents:
+
+| Kind | Services | Open |
+|---|---|---|
+| Models | Anthropic, OpenAI, Gemini, DeepSeek, Kimi, Mistral, OpenRouter, OpenCode Go, any other by its base URL | Asking a model in the formats the vendor has, embeddings, the list of models |
+| Models on this Mac | Ollama, LM Studio, any other by its port | The same, never downloading or deleting a model |
+| Search | Tavily, Firecrawl, Brave, Exa, any other | Searching and reading pages |
+| Other | GitHub, any other | Everything the key allows, unless you name the paths |
+
+The window fills in what the vendor documents, and you can correct any of it. If you change the address of a known company, both the window and the password window say that the key will go to an unusual place. To add a second key of a company, give it another name; the local address follows from the name.
+
+Claude Code can work through the services that speak Anthropic's format: set `ANTHROPIC_BASE_URL` to the second address on the service's page and `ANTHROPIC_AUTH_TOKEN` to any word. Gemini is open in OpenAI's format only. A Kimi key works only at the address it was made for, so there are four entries: the API and the Kimi Code subscription, each international and Chinese.
+
+A refusal by Key Proxy itself says so and says what to do:
+
+```json
+{"error":{"from":"key-proxy","type":"switched_off","message":"key-proxy: github is switched off.","what_to_do":"…"}}
+```
+
+The types are `no_key`, `switched_off`, `path_not_allowed`, `caller_not_allowed`, `unknown_service`, `unreachable`, `local_not_running` and `timeout`. Any other answer comes from the service, unchanged.
+
+## How it is made
+
+| Part | Runs as | Does |
+|---|---|---|
+| [Caddy](https://caddyserver.com) | its own account, `_keyproxy` | Adds the keys, refuses, enforces the time limits, writes the log |
+| `helper` | root, when the window calls | Alone changes keys, services and time limits; writes the text of the password window |
+| `Key Proxy.app` | you | The window and the icon |
+
+All of it is in `/Library/KeyProxy` and belongs to root. [docs/plan.md](docs/plan.md) explains why it is made this way.
+
+`package/build.sh` builds the package, `swift test` runs the tests, and `Tests/mac.sh` attacks an installed copy inside a virtual Mac that is thrown away afterwards. The same commit and the same Xcode give a package with the same sum. `swift run Render <folder>` draws every screen; the keys and requests in them and in `design/` are made up.
+
+## License
+
+[Apache 2.0](LICENSE). The package also carries [Caddy](https://caddyserver.com), under the same license. To report a security problem, see [SECURITY.md](SECURITY.md).

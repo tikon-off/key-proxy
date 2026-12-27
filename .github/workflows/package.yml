@@ -1,0 +1,23 @@
+# Builds the package from exactly this commit. A tag "v..." makes a release of it; a run by hand attacks it instead.
+# Only in a public repository, where Macs are free.
+name: Package
+on:
+  push: {tags: ['v*']}
+  workflow_dispatch:
+jobs:
+  package:
+    if: ${{ !github.event.repository.private }}
+    runs-on: xcode-27
+    timeout-minutes: 25
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - run: package/build.sh | tee /dev/stderr | tail -1 >> "$GITHUB_STEP_SUMMARY"
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" out/KeyProxy.archive --verify-tag --notes "SHA-256 $(shasum -a 256 out/KeyProxy.archive | cut -d' ' -f1)"
+        env: {GH_TOKEN: '${{ github.token }}'}
+      - if: github.ref_type != 'tag'
+        run: swift build --product TestClient && tests/mac.sh
+      - if: always() && github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with: {name: pictures, path: out/shots, retention-days: 3}

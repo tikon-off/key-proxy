@@ -1,0 +1,88 @@
+# Key Proxy: build plan
+
+**Short answer.** It works without a paid signature. macOS asks for the password in a window whose text is written by a root helper, which then makes exactly that change. One thing cannot be closed, with or without a signature: an agent can show a real macOS password window with lying text. A password typed there makes the agent administrator and gives it every key.
+
+**[tested]**: on a one-time GitHub Mac (macOS 27.0.1), in a virtual Mac (macOS 27.3) with System Integrity Protection on, or with a local Caddy copy. **[Apple]**: Apple's documentation or source. The rest is design.
+
+## Parts, all in `/Library/KeyProxy`, owned by root
+
+| Part | Runs as | Does |
+|---|---|---|
+| Caddy | `_keyproxy`, as now | Adds keys, refuses, enforces time limits, writes the log |
+| Helper (Swift) | root, on request | Alone changes keys, services and time limits |
+| App (SwiftUI) | the owner | Icon and window; reads the public service list and log |
+
+- **Stays from the script:** Caddy's configuration and protections, the account, the closed key folder, all addresses. **Replaced:** `key`, `add`, `remove`, `status`; `install` becomes a package installed with one Terminal command, `uninstall` a command of the helper.
+- **Time limit:** a root-owned file per service holds the end time, and Caddy compares it with the clock on each request. Missing or damaged means off. **[tested]**
+- **New configuration:** Caddy reloads on a signal and keeps the old one if the new one is bad **[tested]**, so a failed change no longer stops the service.
+
+## The hard question
+
+**1. The password.** The app sends the helper a structured request, never window text. The helper checks it, holds it in memory and asks macOS to show, for example, «Включить «Firecrawl» на 15 минут. Ключ •••• 9dRt будет уходить на api.firecrawl.dev». **[tested]** Then it does what it holds, once. If an agent altered the form a moment earlier, the window shows the altered address.
+- Each change needs a new password, one request at a time.
+- The helper tells macOS to discard the approval. Without that, the requesting program reused it to become administrator with no window; with it, it was refused. **[tested]**
+- Any program may add a missing password rule to macOS **[Apple]**, so the helper writes ours again before each question.
+- Switching off and «Запустить снова» need no password.
+
+**2. Replacing the app or helper.** An agent cannot write to `/Library/KeyProxy`. It could swap an app in `/Applications`, so ours stays out of there and macOS starts it at login.
+- Local signing with Apple's hardened runtime kept a foreign library out of a test program (tested on this Mac).
+- The helper accepts only the installed app, by code fingerprint; another locally signed program was refused. **[tested]**
+- The app calls the helper over the system-only channel; on the ordinary one, a fake helper answered. **[tested]**
+- Apple's newer helper installation requires notarization **[Apple]**, so we use `/Library/LaunchDaemons`, as today.
+
+**3. The key's path:** field → app memory → system channel → helper memory → new closed file, renamed over the old. Never in arguments, environment, temporary files or logs.
+
+| Where | Can a program of the same user read it? |
+|---|---|
+| Clipboard | **Assume yes; the weakest point.** We clear it after saving, but it may already have been read |
+| Field, screen, accessibility | Shows dots; macOS's password field closes the keyboard to other programs, and accessibility shows no key **[tested]** |
+| App memory | No while System Integrity Protection is on, as here: a debugger read an unprotected program, not ours **[tested]**. With the protection off the key was readable |
+| Channel, helper, file | No |
+
+**4. What an agent can still do**
+- Show a lying password window, or a copy of ours that takes a key. The owner should type the password only right after their own click and read the text; an agent can time its window to that click. Real separation needs agents under another macOS account.
+- Use services that are on, within their allowed paths, and spend their money.
+- Switch services off, close the app, read the history (services and paths, never keys or texts), flood it, take the port while the service is stopped.
+- Get a key from a service with all paths open, if it repeats request headers in answers.
+- Alter the source or package before installation; review is the only guard.
+
+**5. Signature.** Without one, other people install by Terminal commands that check the package's checksum; one downloaded in a browser is blocked until «Open Anyway». A paid one removes that block and shows a publisher name. I found nothing in section 4 that it closes.
+
+## Moving this Mac over
+Key files and added services stay, switched on until switched off, as now. The last 4 characters and date come from the key files. An old single Claude key is copied only if no newer one exists, and deleted only after the new service answers. If the new service fails, the old one starts again and the message says so.
+
+## Decided within the brief
+- A new key is also checked when adding. The helper checks it after the password and follows no redirects.
+- «Что делали» comes from method and path; an unknown path is shown without anything after `?`.
+- Screen 6 says the old key is erased at once; the text will follow your replace rule.
+- Apple silicon, macOS 26 or later; no automatic updates.
+
+**Size:** estimated at 900 lines of Swift for the app and 450 for the helper. Built: about 990 for the app, 780 for the helper and 165 shared by both. The helper also holds Caddy's configuration (154 lines) and the installer (132), which the estimate did not count there. Version 0.2.0 adds the kinds, vendors and local models: about 1140 for the app, 820 for the helper and 260 shared.
+
+## Steps
+1. Helper, configuration, package. On a virtual Mac: the move from the old version, each change, each failure in the middle.
+2. Window and icon; every screen rendered light and dark, next to the owner's.
+3. Join them; repeat the attacks above and those from the three reviews.
+4. Independent reviews and the attempt to break it; then the owner's install, two weeks of use, publication.
+
+## Version 0.2.0
+- **Kinds.** «Добавить ключ» asks first for the kind (a model, a model on this Mac, search, other), then for the company. The open paths of a model and the words in the history follow from the kind. The catalogue is in `Sources/Shared/Service.swift`; addresses and paths are from the vendors' documents, read on 26 December 2026.
+- **One form.** The sheet has one size and one set of fields for every company, so nothing moves while the owner reads. What is known is filled in and may be corrected. The helper no longer puts the known address back: it checks a corrected one like that of an own service.
+- **An unusual address.** An agent can change a field a moment before the owner's click, so the password window begins with «Адрес не обычный для OpenAI: ключ будет уходить на …». No trial request goes to such an address. Wider paths than usual are named too.
+- **A second key of a company** is a second service with another name and local address, with the same checks and paths.
+- **A model by its base URL.** The owner pastes the address from the vendor's documents, path included. Only asking a model, embeddings and the list of models open under it.
+- **A model on this Mac.** The only place reached over plain http, and only at `127.0.0.1` with a port other than ours; the helper checks that. A key is optional.
+- **A made-up key sent by a program** in `X-Api-Key` or `Authorization` is dropped for models, or the vendor might take it instead of ours.
+- **Update.** The list of 0.1.0 is read as it is. An own service whose name the catalogue uses now keeps its address, key and paths.
+- **Takeover of the script's list.** Each line passes the same checks as something typed; a line that gives a service of the script another address stops the installation.
+- **The icon** closes the window unless a window of another program lies over a part of it; then it brings ours to the front. One beside ours or on another display does not count, nor does one that the click itself has raised: macOS goes back to the program used before, often before our action runs, so a window that had the keyboard until half a second ago counts as in front (since 0.2.1).
+- **The frame of the keyboard** is drawn only after Tab or an arrow, and goes with the next click or when the window opens: one flag for the window and every form (since 0.2.2). The list of keys is one stop; there the arrows move the choice, and the blue row is the mark. While a form is open, Tab stays in it.
+- **Checking a new key** costs nothing: a list of models, a balance or, for Exa, a search without a question. Google answers a wrong key with 400, not 401. Each was tried with a wrong key; only Brave and own services have no such request.
+
+## Answers to the questions of the plan
+1. An own service gets a Latin address made from its name, in small text on its page. If two names give the same address, the window asks for another name.
+2. GitHub opens everything its key allows; the window says so and advises a key with few rights. OpenAI and Mistral open only model paths.
+3. Switching off refuses new requests at once; an answer already arriving finishes.
+4. The owner installs through Terminal, with one command.
+5. The toolkit's script and guide are changed separately, at the time of installation.
+6. The memory check on the owner's Mac waits for the installation. A virtual Mac with the same protection has answered it since.
