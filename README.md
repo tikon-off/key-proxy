@@ -141,7 +141,7 @@ export NODE_EXTRA_CA_CERTS=/Library/KeyProxy/certificates.pem
 export SSL_CERT_FILE=/Library/KeyProxy/certificates-all.pem REQUESTS_CA_BUNDLE=/Library/KeyProxy/certificates-all.pem
 ```
 
-For curl built on OpenSSL, `CURL_CA_BUNDLE` takes the same file as `SSL_CERT_FILE`. Take these lines out before you remove Key Proxy: the files go with it, and a program pointed at a missing file trusts nothing.
+For curl built on OpenSSL, `CURL_CA_BUNDLE` takes the same file as `SSL_CERT_FILE`. The `python3` that comes with macOS (from Xcode's tools) does not read `SSL_CERT_FILE`; `REQUESTS_CA_BUNDLE` still works there for programs that use requests, and a Python from Homebrew, python.org or uv reads both. Take these lines out before you remove Key Proxy: the files go with it, and a program pointed at a missing file trusts nothing.
 
 Know before you turn it on:
 
