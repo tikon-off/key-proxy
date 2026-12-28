@@ -480,6 +480,41 @@ end() { local child; for child in $(pgrep -P $1); do end $child; done; sudo kill
         for child in $(pgrep -P $$); do case $KEEP in *" $child "*) ;; *) end $child ;; esac; done; touch /tmp/step
     done
 } & WATCH=$!; sleep 2
+# macOS's own dialog for trust, from the real window: the password is typed from outside, as in part_window.
+part_trust() {
+    echo "== trust, through the window"
+    install_package | tail -1
+    client_instead_of_window
+    add_tavily trust-add
+    has "catch it" "$(asked trust-on $PASSWORD intercept tavily)" done
+    install_package | tail -1; sleep 4    # the real window again; the catch stays
+    local ui='tell application "System Events" to tell process "Key Proxy"' icon cert=$D/certificates/api.tavily.com.pem
+    icon=$(osascript -e "$ui to get position of menu bar item 1 of menu bar 2" | tr -d ' ')
+    /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2
+    fails "not trusted before" security verify-cert -q -c $cert -p ssl -s api.tavily.com
+    press caught; sleep 2; screencapture -x out/shots/trust-page.png
+    has "the page offers trust" "$(pressable)" "|trust-api.tavily.com|"
+    press trust-api.tavily.com
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/trust-dialog.png
+    has "macOS asks in its own window" "$(front)" SecurityAgent
+    echo "HAND text:admin key:return"
+    for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 3; screencapture -x out/shots/trust-done.png
+    has "macOS trusts it for that name" "$(security verify-cert -c $cert -p ssl -s api.tavily.com 2>&1)" "successful"
+    fails "and for no other" security verify-cert -q -c $cert -p ssl -s api.example.com
+    hasnt "the page no longer offers it" "$(pressable)" "|trust-api.tavily.com|"
+    has "a program that uses macOS's checks reaches it with nothing set" "$(swift -e 'import Foundation
+let s = DispatchSemaphore(value: 0)
+URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) { _, r, e in print((r as? HTTPURLResponse)?.statusCode ?? -1, e.map { "\($0)" } ?? ""); s.signal() }.resume(); s.wait()' 2>&1)" "401"
+    press catch-tavily
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/untrust-dialog.png
+    has "turning off asks macOS to take the trust back" "$(front)" SecurityAgent
+    echo "HAND text:admin key:return"
+    for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 4; screencapture -x out/shots/untrust-done.png
+    hasnt "the trust is gone" "$(security dump-trust-settings -d 2>&1)" "Key Proxy api.tavily.com"
+    fails "the name is given back" test -e /etc/resolver/api.tavily.com
+    remove
+}
+
 for part in ${PARTS:-update move changes window intercept}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;
@@ -488,6 +523,7 @@ for part in ${PARTS:-update move changes window intercept}; do
         window) part_window ;;
         stranger) part_stranger ;;
         intercept) part_intercept ;;
+        trust) part_trust ;;
     esac
 done
 trap - DEBUG; end $WATCH 2>/dev/null; [ -s /tmp/hung ] && BAD=1
