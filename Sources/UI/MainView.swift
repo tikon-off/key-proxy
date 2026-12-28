@@ -116,6 +116,7 @@ private struct Sidebar: View {
 
 private struct ServicePage: View {
     let model: Model, service: Service
+    @State private var copied: String?    // the address just copied, shown with a tick for a moment
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -156,7 +157,17 @@ private struct ServicePage: View {
     }
 
     private func address(_ base: String, _ note: LocalizedStringKey = "") -> some View {
-        (Text(verbatim: "http://\(Place.address)/\(service.id)\(base)") + Text(note)).text(11, .regular, .faint).textSelection(.enabled)
+        let url = "http://\(Place.address)/\(service.id)\(base)"
+        return HStack(spacing: 5) {
+            (Text(verbatim: url) + Text(note)).text(11, .regular, .faint).textSelection(.enabled)
+            Button {
+                model.copy(url); copied = url
+                Task { try? await Task.sleep(for: .seconds(1.5)); if copied == url { copied = nil } }
+            } label: {
+                Image(systemName: copied == url ? "checkmark" : "doc.on.doc").font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(copied == url ? Color.green : Color.blueInk).frame(width: 14, height: 14).contentShape(Rectangle())
+            }.buttonStyle(Bare()).help("Copy the address").accessibilityLabel("Copy the address").accessibilityIdentifier("copy")
+        }
     }
 
     private var term: some View {

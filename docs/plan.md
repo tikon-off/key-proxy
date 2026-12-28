@@ -103,3 +103,7 @@ Key files and added services stay, switched on until switched off, as now. The l
 
 ## Version 0.3.2
 - **The window shows its version** under the line that says whether Key Proxy is running.
+
+## Version 0.3.3
+- **Copy an address with one click.** Each address on a service's page has a button that copies it, to paste into an agent's or an app's settings.
+- **Install with a short command.** Each release carries install.sh; the README gives one command that runs the latest one.
