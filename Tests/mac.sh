@@ -387,6 +387,8 @@ part_intercept() {
     has "the real Tavily refuses our made-up key" "$said" " 401"
     has "in its own words" "$(echo "$said" | tr A-Z a-z)" "api key"
     hasnt "not in ours" "$said" key-proxy
+    has "the whole bundle vouches for it" "$(/usr/bin/openssl verify -CAfile $D/certificates-all.pem $D/certificates/api.tavily.com.pem 2>&1)" ": OK"
+    echo "   python: $(python3 -c 'import ssl, sys; print(sys.version.split()[0], ssl.OPENSSL_VERSION)'), bundle: $(grep -c BEGIN $D/certificates-all.pem) certificates, ours last: $(tail -c 120 $D/certificates-all.pem | tr '\n' ' ')"
     has "Python trusts it with the whole bundle" "$(SSL_CERT_FILE=$D/certificates-all.pem python3 -c 'import urllib.request as u
 try: u.urlopen("https://api.tavily.com/usage", timeout=20)
 except Exception as e: print(e)' 2>&1)" "401"
