@@ -294,6 +294,7 @@ api.openai.com /v1/models sk-good-0001Ab12"
 # A word per agent. None of the agent commands asks for the password: each must answer by itself.
 part_agents() {
     echo "== agents"
+    pgrep -f tests/upstream.py >/dev/null || services_here    # part_intercept and part_subscription take the stand-ins away
     install_package | tail -1
     client_instead_of_window
     has "add OpenAI" "$(asked agents-openai $PASSWORD add openai sk-good-0001Ab12 0)" "done, checked: true"
