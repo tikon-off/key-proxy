@@ -85,7 +85,7 @@ struct Caddy {
 
     /// Puts the services into force. If that fails, the old configuration stays.
     func apply(_ services: [Service]) throws {
-        let text = caddyfile(services: services, agents: try store.agents(), dir: store.dir)
+        let text = caddyfile(services: services, agents: store.agents(), dir: store.dir)
         let old = FileManager.default.contents(atPath: config)
         if old == Data(text.utf8) { return }
         try check(text)
@@ -179,7 +179,7 @@ struct Caddy {
 
     /// "Start Again": writes the configuration afresh, in case it was the reason.
     func restart() throws -> Health {
-        let text = caddyfile(services: try store.services(), agents: try store.agents(), dir: store.dir)
+        let text = caddyfile(services: try store.services(), agents: store.agents(), dir: store.dir)
         try check(text)
         try store.write(Data(text.utf8), to: config, mode: 0o644)
         stop()

@@ -63,13 +63,13 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
 
 @Test func theListOfAgentsIsKeptAndADeletedServiceLeavesIt() throws {
     let store = Store(dir: try folder()), changes = Changes(store)
-    #expect(try store.agents().isEmpty)
+    #expect(store.agents().isEmpty)
     try store.save([Agent(word: "kea", program: "Codex", closed: ["tavily", "brave"]), Agent(word: "tui", program: "x", closed: ["tavily"])])
     #expect(try FileManager.default.attributesOfItem(atPath: store.agentsFile)[.posixPermissions] as? Int == 0o644)
     try changes.forgetClosed("tavily")
-    #expect(try store.agents().map(\.closed) == [["brave"], []])
+    #expect(store.agents().map(\.closed) == [["brave"], []])
     try "{".write(toFile: store.agentsFile, atomically: true, encoding: .utf8)
-    #expect(throws: (any Error).self) { try store.agents() }    // damaged is not empty, or what is closed would open
+    #expect(store.agents().isEmpty)    // damaged counts as none: it must not stop other changes
 }
 
 @Test func theConfigurationNamesAgentsAndClosesServices() throws {

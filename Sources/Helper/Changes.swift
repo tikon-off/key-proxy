@@ -33,7 +33,7 @@ final class Changes {
         guard lock.try() else { return Answer(error: "Finish the change that is waiting for the password first.") }
         defer { lock.unlock() }
         do {
-            let services = try store.services(), old = try store.agents()
+            let services = try store.services(), old = store.agents()
             let (new, word) = try changed(old, asked, services)
             try store.save(new)
             do { try caddy.apply(services) } catch {
@@ -81,7 +81,7 @@ final class Changes {
 
     /// A deleted service is closed to no one, so one added later under its name is open again.
     func forgetClosed(_ id: String) throws {
-        var agents = try store.agents()
+        var agents = store.agents()
         guard agents.contains(where: { $0.closed.contains(id) }) else { return }
         for index in agents.indices { agents[index].closed.removeAll { $0 == id } }
         try store.save(agents)

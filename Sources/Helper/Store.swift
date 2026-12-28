@@ -26,11 +26,11 @@ struct Store {
 
     var agentsFile: String { "\(dir)/\(Place.agents)" }
 
-    /// No file: no agent was added yet. A damaged one stops the change, or what is closed would open.
-    func agents() throws -> [Agent] {
-        guard FileManager.default.fileExists(atPath: agentsFile) else { return [] }
-        guard let data = FileManager.default.contents(atPath: agentsFile) else { throw Failure("could not read the list of agents") }
-        return try JSONDecoder().decode([Agent].self, from: data)
+    /// No file: no agent was added yet. A damaged one counts as none: what was closed opens, which gives no agent more
+    /// than a program without a word has anyway, while a damaged list must never stop a change such as turning off a catch.
+    func agents() -> [Agent] {
+        guard let data = FileManager.default.contents(atPath: agentsFile) else { return [] }
+        return (try? JSONDecoder().decode([Agent].self, from: data)) ?? []
     }
 
     func save(_ agents: [Agent]) throws {
