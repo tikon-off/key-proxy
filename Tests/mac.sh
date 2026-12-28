@@ -517,7 +517,36 @@ URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) {
     remove
 }
 
-for part in ${PARTS:-update move changes window intercept trust}; do
+# Claude Code signed in with a subscription, while api.anthropic.com is caught: the real Anthropic, made-up sign-ins.
+part_subscription() {
+    echo "== a subscription's own sign-in, caught"
+    pgrep -f tests/upstream.py >/dev/null || services_here
+    install_package | tail -1
+    client_instead_of_window
+    has "add Anthropic with a made-up key" "$(asked sub-add $PASSWORD add anthropic sk-ant-made-up-0001 0)" "done, checked: true"
+    stand_in_away
+    has "catch it" "$(asked sub-on $PASSWORD intercept anthropic)" done
+    ask_claude() { curl -q -s --noproxy '*' --max-time 20 --cacert $D/certificates/api.anthropic.com-ca.pem -w ' %{http_code}' \
+        -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' "$@" \
+        -d '{"model":"claude-haiku-4-5","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}' https://api.anthropic.com/v1/messages; }
+    local keyed own
+    keyed=$(ask_claude); own=$(ask_claude -H 'Authorization: Bearer sk-ant-oat01-made-up-0001')
+    echo "   with our key: $keyed"; echo "   with its own: $own"
+    has "without a sign-in, the real Anthropic refuses our made-up key" "$keyed" "401"
+    has "with its own, the real Anthropic refuses that one" "$own" "401"
+    keyed=$(printf %s "$keyed" | grep -o '"message":"[^"]*"' | head -1); own=$(printf %s "$own" | grep -o '"message":"[^"]*"' | head -1)    # each answer has its own request id
+    [ -n "$own" ] && [ "$keyed" != "$own" ] && ok "and in other words: our key was not sent with it" || no "the same answer: our key went with the sign-in"
+    has "History marks it" "$(tail -3 $D/log/key-proxy.log)" '"own_sign_in":"true"'
+    "$APP" off anthropic >/dev/null
+    has "switched off, our key is not lent" "$(ask_claude)" switched_off
+    has "but its own sign-in goes on" "$(ask_claude -H 'Authorization: Bearer sk-ant-oat01-made-up-0001')" "$own"
+    hasnt "whatever the case of the word" "$(ask_claude -H 'Authorization: bearer sk-ant-oat01-made-up-0001')" switched_off
+    has "another form of token gets nothing of ours either" "$(ask_claude -H 'Authorization: Bearer sk-ant-api03-made-up')" switched_off
+    hasnt "no sign-in in the log" "$(cat $D/log/key-proxy.log)" made-up-0001
+    remove
+}
+
+for part in ${PARTS:-update move changes window intercept trust subscription}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;
         move) [ -z "${1:-}" ] || part_move "$1" ;;    # the script this program grew out of
@@ -526,6 +555,7 @@ for part in ${PARTS:-update move changes window intercept trust}; do
         stranger) part_stranger ;;
         intercept) part_intercept ;;
         trust) part_trust ;;
+        subscription) part_subscription ;;
     esac
 done
 trap - DEBUG; end $WATCH 2>/dev/null; [ -s /tmp/hung ] && BAD=1

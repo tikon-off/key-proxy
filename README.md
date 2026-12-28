@@ -145,7 +145,7 @@ For curl built on OpenSSL, `CURL_CA_BUNDLE` takes the same file as `SSL_CERT_FIL
 
 Know before you turn it on:
 
-- **Catching `api.anthropic.com` stops Claude Code signed in with a subscription.** Its requests would carry the key instead and be charged to it.
+- **Catching `api.anthropic.com` leaves Claude Code signed in with a subscription on its own sign-in.** A request that carries the subscription's token (recognised by its form, `sk-ant-oat…`; should Anthropic change it, such requests would get the key) goes on as it came, without the key; Claude Code must trust the certificate, through the Node line above. Key Proxy never signs in with a subscription itself: Anthropic permits subscription tokens only in its own apps.
 - **The service's website at that address stops working in browsers.** Web pages are refused there too, or any page you open could use your key.
 - **Every program on this Mac** uses the key while the service is on, also those that had a key of their own.
 - **All ports of the name lead to this Mac, and only https is served.** Plain http on port 80 is refused. Anything else under that name, such as SSH on a caught host, no longer reaches the service.

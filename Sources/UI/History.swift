@@ -12,6 +12,7 @@ public struct Event: Identifiable, Equatable, Sendable {
     public var seconds: Double
     public var refused: String?     // key-proxy itself refused, and why
     public var caught: Bool         // it came to the service's own address, not to ours
+    public var ownSignIn = false    // it carried a subscription's sign-in of its own, and went on without our key
 
     public init(time: Date, service: String?, method: String = "GET", path: String, status: Int = 200,
                 seconds: Double = 1, refused: String? = nil, caught: Bool = false) {
@@ -25,13 +26,14 @@ public struct Event: Identifiable, Equatable, Sendable {
         struct Present: Decodable { init(from decoder: Decoder) {} }    // the field is there, whatever it holds
         struct Line: Decodable {
             var ts: String, status: Int?, duration: Double?, service: String?, method: String?, path: String?, refused: String?
-            var intercepted: Present?
+            var intercepted: Present?, own_sign_in: Present?
         }
         guard let line = try? JSONDecoder().decode(Line.self, from: Data(line.utf8)), let status = line.status,
               let path = line.path, let time = Self.time.date(from: line.ts), line.service != nil || line.refused != nil
         else { return nil }
         self.init(time: time, service: line.service, method: line.method ?? "", path: path, status: status,
                   seconds: line.duration ?? 0, refused: line.refused, caught: line.intercepted != nil)
+        ownSignIn = line.own_sign_in != nil
     }
 
     private static let time: DateFormatter = {
@@ -87,6 +89,10 @@ public struct Refusal: Equatable {
             return
         }
         who = own ? String(localized: "Refused by the service") : String(localized: "Refused by \(title)")
+        if event.ownSignIn, [401, 403].contains(event.status) {    // the subscription's sign-in, not our key
+            (why, whatToDo) = (String(localized: "Its own sign-in was not accepted."), String(localized: "Sign in again in Claude Code."))
+            return
+        }
         switch event.status {
         case 401: (why, whatToDo) = (String(localized: "The key did not work."), local ? String(localized: "Enter the one set in the model's app.") : own
             ? String(localized: "Replace the key. If it is right, delete the service and add it again, checking how to send the key.")

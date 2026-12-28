@@ -52,11 +52,11 @@ public final class Model {
         return whole > 0 ? min(1, max(0, (Double(span.end) - now.timeIntervalSince1970) / whole)) : 0
     }
 
-    /// A service carries the mark while its latest request is a refusal.
-    public func isMarked(_ id: String) -> Bool { history.first { $0.service == id }?.isRefusal ?? false }
+    /// A service carries the mark while its latest request with our key is a refusal: a subscription's own sign-in is not ours.
+    public func isMarked(_ id: String) -> Bool { history.first { $0.service == id && !$0.ownSignIn }?.isRefusal ?? false }
     /// The icon carries it until the window is opened.
     public var unseen: Event? {
-        history.first { event in event.isRefusal && event.time > seen && services.contains { $0.id == event.service } }
+        history.first { event in event.isRefusal && !event.ownSignIn && event.time > seen && services.contains { $0.id == event.service } }
     }
     public func refusal(_ event: Event) -> Refusal? {
         let service = service(event.service)

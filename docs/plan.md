@@ -118,6 +118,9 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **A new key of a caught host** is checked at the address the name servers give, or the check would reach Key Proxy and its old key.
 - **Also:** “Start Again” no longer runs in the middle of a change; the log is readable by administrators only; a key file that cannot be removed is reported.
 
+## Version 0.4.1
+- **Claude Code on a subscription keeps working while api.anthropic.com is caught.** A request that carries the subscription's own token goes on as it came, on any path and while the service is off; the key goes only to programs without a sign-in of their own. History marks such a request. Key Proxy itself never signs in with a subscription: Anthropic permits subscription tokens only in its own apps.
+
 ## Next
 - **A word per agent.** Each agent gets its own word instead of a key: History shows which agent asked, and a service can be on for one agent and not the others.
 - **Prompt injection.** Everything an agent reads from a search service, and everything it sends to a model, passes here. First a study: which checks exist that run on this Mac without sending text anywhere, how often they are wrong, and what they cost in time; and whether checking what leaves (a key or a file in a search query) does more good than guessing what came in. Caddy cannot read bodies on its own, so a check means a new part in the path of requests.

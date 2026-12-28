@@ -295,7 +295,7 @@ private struct HistoryPage: View {
 
     private func row(_ event: Event) -> some View {
         let name = Text(model.title(event.service)).fontWeight(.semibold)
-        let mark = Text("caught").foregroundStyle(Color.faint)
+        let mark = Text(event.ownSignIn ? "caught, own sign-in" : "caught").foregroundStyle(Color.faint)
         return columns(Text(Words.date(event.time, "HH:mm")).foregroundStyle(Color.faint).monospacedDigit(),
                        event.caught ? Text("\(name)\n\(mark)") : name, Text(model.action(event)), lines: event.caught ? 2 : 1) {
             if let refusal = model.refusal(event) {
