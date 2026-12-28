@@ -484,6 +484,7 @@ end() { local child; for child in $(pgrep -P $1); do end $child; done; sudo kill
 # macOS's own dialog for trust, from the real window: the password is typed from outside, as in part_window.
 part_trust() {
     echo "== trust, through the window"
+    pgrep -f tests/upstream.py >/dev/null || services_here    # part_intercept took the stand-ins away
     install_package | tail -1
     client_instead_of_window
     add_tavily trust-add
