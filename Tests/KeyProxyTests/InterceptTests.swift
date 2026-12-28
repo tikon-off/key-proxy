@@ -359,11 +359,11 @@ func caddyServesACaughtHost() async throws {
     var anthropic = known("anthropic")!; anthropic.last4 = "2222"; anthropic.intercepts = true
     let text = caddyfile(services: [anthropic], dir: "/Library/KeyProxy")
     let site = try #require(text.components(separatedBy: "\nhttps://api.anthropic.com {").last)
-    let own = try #require(site.range(of: "@own_sign_in header_regexp Authorization ^Bearer\\s+sk-ant-oat[0-9]{2}-"))
+    let own = try #require(site.range(of: "@own_sign_in header_regexp Authorization (?i)^bearer\\s+sk-ant-oat[0-9]{2}-"))
     let handled = try #require(site.range(of: "handle @own_sign_in {")), keyed = try #require(site.range(of: "handle @anthropic {"))
     #expect(own.lowerBound < handled.lowerBound && handled.lowerBound < keyed.lowerBound)    // before the paths, the switch and the key
     let passed = String(site[handled.lowerBound..<keyed.lowerBound])
-    #expect(!passed.contains("private/") && !passed.contains("X-Api-Key") && passed.contains("reverse_proxy https://api.anthropic.com"))
+    #expect(!passed.contains("private/") && passed.contains("header_up -X-Api-Key\n") && passed.contains("reverse_proxy https://api.anthropic.com"))
     #expect(!caddyfile(services: [tavily(caught: true)]).contains("own_sign_in"))
     if let caddy = ProcessInfo.processInfo.environment["KP_CADDY"] {    // Caddy itself reads it
         let file = "\(try folder())/Caddyfile"
@@ -376,4 +376,6 @@ func caddyServesACaughtHost() async throws {
     let line = #"{"ts":"2026-12-28T20:00:00.000+0000","status":200,"duration":1,"service":"anthropic","method":"POST","path":"/v1/messages","intercepted":true,"own_sign_in":true}"#
     let event = try #require(Event(line: line[...]))
     #expect(event.caught && event.ownSignIn)
+    var refused = event; refused.status = 401
+    #expect(Refusal(refused, title: "Anthropic", own: false)?.whatToDo == "Sign in again in Claude Code.")
 }

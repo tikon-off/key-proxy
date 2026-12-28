@@ -89,6 +89,10 @@ public struct Refusal: Equatable {
             return
         }
         who = own ? String(localized: "Refused by the service") : String(localized: "Refused by \(title)")
+        if event.ownSignIn, [401, 403].contains(event.status) {    // the subscription's sign-in, not our key
+            (why, whatToDo) = (String(localized: "Its own sign-in was not accepted."), String(localized: "Sign in again in Claude Code."))
+            return
+        }
         switch event.status {
         case 401: (why, whatToDo) = (String(localized: "The key did not work."), local ? String(localized: "Enter the one set in the model's app.") : own
             ? String(localized: "Replace the key. If it is right, delete the service and add it again, checking how to send the key.")

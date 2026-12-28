@@ -66,7 +66,7 @@ struct InterceptionPage: View {
                     .accessibilityIdentifier("catch-\(service.id)")
             }
             if let problem { Text(problem).text(12, .regular, .faint) }
-            if service.host == "api.anthropic.com" || service.ours?.id == "anthropic" {
+            if service.host == "api.anthropic.com" {
                 Text("Claude Code signed in with a subscription keeps its own sign-in and is not charged to this key. It must trust the certificate: give it the Node line below.")
                     .text(12, .regular, .faint).fixedSize(horizontal: false, vertical: true)
             }

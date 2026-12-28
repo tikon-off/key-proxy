@@ -540,6 +540,7 @@ part_subscription() {
     "$APP" off anthropic >/dev/null
     has "switched off, our key is not lent" "$(ask_claude)" switched_off
     has "but its own sign-in goes on" "$(ask_claude -H 'Authorization: Bearer sk-ant-oat01-made-up-0001')" "$own"
+    hasnt "whatever the case of the word" "$(ask_claude -H 'Authorization: bearer sk-ant-oat01-made-up-0001')" switched_off
     has "another form of token gets nothing of ours either" "$(ask_claude -H 'Authorization: Bearer sk-ant-api03-made-up')" switched_off
     hasnt "no sign-in in the log" "$(cat $D/log/key-proxy.log)" made-up-0001
     remove

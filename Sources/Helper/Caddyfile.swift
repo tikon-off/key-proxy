@@ -173,15 +173,18 @@ let anthropicHost = "api.anthropic.com"
 
 /// Claude Code signed in with a subscription sends its own token: that request goes on as it came, with no key of
 /// ours, on any path and also while the service is off. The key is lent only to programs without a sign-in of their own.
-/// A token of another form gets the key, and the owner pays by it: the test on the temporary Mac shows the form still holds.
+/// A token of another form gets the key, and the owner pays by it: a test with a made-up token cannot tell when
+/// Anthropic changes the form, so the window and the README say what is recognised.
+/// A key of the program's own is taken off: the way through is for the sign-in, not for any account.
 private func ownSignIn(_ s: Service) -> String {
     """
-    	@own_sign_in header_regexp Authorization ^Bearer\\s+sk-ant-oat[0-9]{2}-
+    	@own_sign_in header_regexp Authorization (?i)^bearer\\s+sk-ant-oat[0-9]{2}-
     	handle @own_sign_in {
     		log_append <service \(s.id)
     		log_append <own_sign_in true
     		reverse_proxy https://\(s.host) {
     			header_up Host \(s.host)
+    			header_up -X-Api-Key
     			import unchanged
     		}
     	}
