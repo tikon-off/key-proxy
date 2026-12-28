@@ -128,6 +128,21 @@ draw("1d-service-caught") { m in
     for n in 0..<3 { var e = Event(time: at(14, 30 - n), service: "deepseek", path: "/chat/completions", status: 402, caught: true); e.id = 200 + n; m.history.insert(e, at: 0) }
 }
 draw("7b-history-caught") { m in m.history[0].caught = true; m.history[1].caught = true; m.page = .history }
+@MainActor func withAgents(_ m: Model) {
+    m.agents = [Agent(word: "kea", program: "Claude Code", closed: ["github"]), Agent(word: "tui", program: "Codex"),
+                Agent(word: "weka", program: "opencode", closed: ["anthropic"]), Agent(word: "ruru", program: "Cursor")]
+    m.page = .agents
+}
+draw("12-agents", withAgents)
+draw("12b-agents-none") { $0.page = .agents }
+draw("12c-agent-add") { withAgents($0); $0.sheet = .addAgent }
+draw("12d-agent-rename") { withAgents($0); $0.sheet = .renameAgent("kea") }
+draw("12e-agent-delete") { withAgents($0); $0.sheet = .deleteAgent("kea") }
+draw("7c-history-agents") { m in
+    for n in m.history.indices { m.history[n].agent = ["kea", "tui", "unnamed", "piwakawaka"][n % 4] }
+    m.history[0].caught = true; m.history[2].caught = true; m.history[3].caught = true; m.history[3].ownSignIn = true
+    m.history[5].refused = "closed_for_agent"; m.page = .history
+}
 for (suffix, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
     let icons = HStack(spacing: 24) { ForEach([false, true], id: \.self) { Image(nsImage: menuIcon(marked: $0)).foregroundStyle(Color.ink) } }.padding(14)
     let view = NSHostingView(rootView: icons.background(Color.side))
