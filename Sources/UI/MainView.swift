@@ -100,7 +100,7 @@ private struct Sidebar: View {
                                 .foregroundStyle(chosen ? .white : Color.redInk).accessibilityLabel("Refused")
                         }
                     }
-                    Text(service.last4 == nil ? (service.isLocal ? String(localized: "no key needed") : String(localized: "no key")) : service.dots).text(12, .regular, chosen ? .white.opacity(0.85) : .faint)
+                    Text(service.last4 == nil ? (service.isLocal ? String(localized: "no key set") : String(localized: "no key")) : service.dots).text(12, .regular, chosen ? .white.opacity(0.85) : .faint)
                 }
                 Spacer(minLength: 4)
                 Text(state).text(12, .regular, chosen ? .white : .faint).fixedSize()

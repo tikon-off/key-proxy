@@ -118,3 +118,10 @@ import Testing
     #expect(closes([window(5, 900, 300, 300, 200, pid: 1), window(6, 0, 0, 2560, 1440, alpha: 0), window(7, 0, 0, 2560, 1440, layer: 101), ours]))
     #expect(!closes([iTerm, electron]))           // not on the screen at all
 }
+
+@Test func aRenamedEntryIsStillKnown() {
+    let old = Service(id: "kimi-api-kitay", title: "Kimi API Китай", host: "api.moonshot.cn", kind: .model, base: "/v1", claude: "/anthropic")
+    var added = old; added.vendor = "kimi-api-kitay"
+    #expect(old.ours?.id == "kimi-api-china" && added.ours?.id == "kimi-api-china" && !added.isElsewhere)
+    #expect(known("kimi-code-kitay")?.id == "kimi-code-china" && known("kimi-api-china")?.id == "kimi-api-china")
+}

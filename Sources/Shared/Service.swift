@@ -114,7 +114,10 @@ public func local(id: String, title: String, port: Int, more: [String] = []) -> 
     return service
 }
 
-public func known(_ id: String) -> Service? { catalog.first { $0.id == id } }
+/// Entries made before an id was renamed keep their address and are still recognised.
+private let renamed = ["kimi-api-kitay": "kimi-api-china", "kimi-code-kitay": "kimi-code-china"]
+
+public func known(_ id: String) -> Service? { catalog.first { $0.id == (renamed[id] ?? id) } }
 
 public enum Place {
     public static let dir = "/Library/KeyProxy"

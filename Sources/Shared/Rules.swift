@@ -25,7 +25,7 @@ public enum Rules {
         // Latin letters, digits and a few signs: the name stands in the password window and must not play tricks there,
         // not even with a letter of another alphabet that looks like a Latin one.
         guard fits(s.title, #"[A-Za-z0-9][A-Za-z0-9 .\-]{0,29}"#) else {
-            return String(localized: "Name: up to 30 Latin letters and digits, without other signs.")
+            return String(localized: "Name: up to 30 Latin letters, digits, spaces, dots and hyphens.")
         }
         guard fits(s.id, "[a-z][a-z0-9-]*"), s.id != "v1", s.id == address(from: s.title) else {
             return String(localized: "The name must start with a Latin letter.")

@@ -27,7 +27,7 @@ private struct Bottom: View {
         VStack(alignment: .leading, spacing: 12) {
             if saysWhy, let error = model.error { Text(error).text(12, .regular, .redInk).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
-                Text(model.busy ? "Waiting for the password…" : asks ? "Needs your password" : "").text(13, .regular, .faint)
+                Text(model.busy ? "Waiting and checking…" : asks ? "Needs your password" : "").text(13, .regular, .faint)
                 Spacer()
                 Button("Cancel") { model.show(nil) }.buttonStyle(Pill()).keyboardShortcut(.cancelAction)
                 Button(title) { Task { await action() } }.buttonStyle(Pill(kind: kind, wide: width != nil)).frame(width: width).keyboardShortcut(.defaultAction).disabled(!ready)

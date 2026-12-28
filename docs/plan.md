@@ -90,4 +90,4 @@ Key files and added services stay, switched on until switched off, as now. The l
 ## Version 0.3.0
 - **English only.** The window, the password window, the installer and the history speak English; there is no Russian left and no choice of language.
 - **Latin names.** An own service's name is Latin letters, digits, spaces, dots and hyphens. Its address is the name in small letters with hyphens. A letter of another alphabet that looks like a Latin one can no longer stand in the password window.
-- **Kimi in China.** The two Chinese entries are at `/kimi-api-china` and `/kimi-code-china`, no longer `/kimi-api-kitay` and `/kimi-code-kitay`.
+- **Kimi in China.** The two Chinese entries are at `/kimi-api-china` and `/kimi-code-china`, no longer `/kimi-api-kitay` and `/kimi-code-kitay`. Entries added before keep their old address and are still recognised as Kimi.

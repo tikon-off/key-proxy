@@ -180,7 +180,7 @@ part_stranger() {
     cp .build/debug/TestClient /tmp/client; codesign -f -s - -o runtime /tmp/client 2>/dev/null
     local helper; helper=$(pgrep -f "^$D/helper")
     [ -n "$helper" ] && ok "the helper runs because the window has called it" || no "no helper runs"
-    has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "did not answer"
+    has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "helper did not answer"
     has "nor may it switch off" "$(/tmp/client off openai)" refused
     has "OpenAI is still on" "$(get /openai/v1/models)" 200
     press off; sleep 1
@@ -198,14 +198,14 @@ part_changes() {
     [ $BAD = 0 ] || return    # nothing below can work
     has "OpenAI works" "$(get /openai/v1/models)" 200
     has "with that key" "$(tail -1 $SEEN)" "api.openai.com /v1/models sk-good-0001Ab12"
-    has "a refused key is not kept" "$(asked add-refused $PASSWORD add mistral sk-bad-0002 60)" "did not accept"
-    has "nor when the service is down" "$(asked add-down $PASSWORD add mistral sk-down-0003 60)" "did not answer"
-    has "a redirect is not followed" "$(asked add-moved $PASSWORD add mistral sk-moved-0004 60)" "did not answer"
+    has "a refused key is not kept" "$(asked add-refused $PASSWORD add mistral sk-bad-0002 60)" "did not accept this key"
+    has "nor when the service is down" "$(asked add-down $PASSWORD add mistral sk-down-0003 60)" "Could not check the key"
+    has "a redirect is not followed" "$(asked add-moved $PASSWORD add mistral sk-moved-0004 60)" "Could not check the key"
     hasnt "the key did not go elsewhere" "$(cat $SEEN)" elsewhere.test
     has "Mistral is not there" "$(get /mistral/v1/models)" no_key
     has "add an own service" "$(asked add-own $PASSWORD add "Forecast" own-good-0005Zz99 15 api.weather.test)" "done, checked: false"
     has "at its Latin address" "$(get /forecast/v1/x)" 200
-    has "the longest texts fit" "$(asked add-longest cancel add "Weather forecast for Paris now" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443)" cancelled
+    has "the longest texts fit" "$(asked add-longest cancel add "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443)" cancelled
     has "add Firecrawl" "$(asked add-firecrawl $PASSWORD add firecrawl fc-good-0007Qq77 60)" "checked: true"
     echo "== models: another vendor, and on this Mac"
     has "add another model" "$(asked add-model $PASSWORD model "Groq" groq-good-0011Mm33 0 api.weather.test /openai/v1)" "done, checked: false"
@@ -217,12 +217,12 @@ part_changes() {
     : > $SEEN; get /openai-work/v1/models >/dev/null; get /openai/v1/models >/dev/null
     has "each address has its own" "$(cat $SEEN)" "api.openai.com /v1/models sk-good-0014Tt55
 api.openai.com /v1/models sk-good-0001Ab12"
-    has "a refused second key is not kept" "$(asked add-second-refused $PASSWORD draft openai "OpenAI third" sk-bad-0015 0)" "did not accept"
+    has "a refused second key is not kept" "$(asked add-second-refused $PASSWORD draft openai "OpenAI third" sk-bad-0015 0)" "did not accept this key"
     has "an address that is not usual" "$(asked add-elsewhere $PASSWORD draft openai "OpenAI other" sk-good-0016Vv66 0 api.weather.test/openai/v1)" "done, checked: false"
     : > $SEEN; get /openai-other/openai/v1/models >/dev/null; has "is used as it was approved" "$(cat $SEEN)" "api.weather.test /openai/v1/models sk-good-0016Vv66"
     has "a taken name is refused" "$("$APP" draft openai "OpenAI" sk-good-0017 0 api.weather.test/v1)" "is taken"
-    has "the longest warning fits" "$(asked add-longest-warning cancel draft kimi-code-china "Weather forecast for Paris now" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443/a-very-long-path-of-40-character/api/v1 /files)" cancelled
-    has "the longest address fits" "$(asked add-longest-model cancel model "Weather forecast for Paris now" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443 /a-very-long-path-of-40-character/api/v1)" cancelled
+    has "the longest warning fits" "$(asked add-longest-warning cancel draft kimi-code-china "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443/a-very-long-path-of-40-character/api/v1 /files)" cancelled
+    has "the longest address fits" "$(asked add-longest-model cancel model "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443 /a-very-long-path-of-40-character/api/v1)" cancelled
     python3 tests/upstream.py - $SEEN 11434 & local ollama=$!; python3 tests/upstream.py - $SEEN 1234 sk-lm-good-0012 & sleep 1
     has "add Ollama without a key" "$(asked add-ollama $PASSWORD add ollama "" 60)" "done, checked: true"
     has "it is in the list" "$(get /)" '"ollama":true'
@@ -251,7 +251,7 @@ api.openai.com /v1/models sk-good-0001Ab12"
     /usr/bin/security authorizationdb write local.key-proxy.change allow 2>/dev/null & /tmp/keys cancel; wait $!
     has "the rule that asks for the password is not changed" "$(security authorizationdb read local.key-proxy.change 2>/dev/null)" "<string>user</string>"
     echo "== replace, switch on"
-    has "a refused key does not replace" "$(asked replace-refused $PASSWORD replace firecrawl fc-bad-0008)" "did not accept"
+    has "a refused key does not replace" "$(asked replace-refused $PASSWORD replace firecrawl fc-bad-0008)" "did not accept this key"
     has "still off after that" "$(get /firecrawl/v2/search)" switched_off
     has "switch on for 15 minutes" "$(asked on-15 $PASSWORD on firecrawl 15)" "done"
     get /firecrawl/v2/search >/dev/null; has "the old key is still in use" "$(tail -1 $SEEN)" fc-good-0007Qq77
