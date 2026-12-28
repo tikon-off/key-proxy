@@ -67,8 +67,8 @@ struct InterceptionPage: View {
             }
             if let problem { Text(problem).text(12, .regular, .faint) }
             if service.host == "api.anthropic.com" || service.ours?.id == "anthropic" {
-                Text("Claude Code signed in with a subscription stops working, and its requests are charged to this key.")
-                    .text(12, .regular, .redInk).fixedSize(horizontal: false, vertical: true)
+                Text("Claude Code signed in with a subscription keeps its own sign-in and is not charged to this key. It must trust the certificate: give it the Node line below.")
+                    .text(12, .regular, .faint).fixedSize(horizontal: false, vertical: true)
             }
             if on { trust(service.host) }
         }.padding(.horizontal, 16).padding(.vertical, 11).background(Color.card, in: RoundedRectangle(cornerRadius: 13))

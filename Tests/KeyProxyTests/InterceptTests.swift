@@ -140,7 +140,7 @@ private func answered(_ packet: [UInt8], _ names: Set<String>) throws -> [UInt8]
     #expect(question(for: .intercept(id: "github"), among: [github]).contains("this one. Everything the key allows is open.\nOther ports"))
     var anthropic = known("anthropic")!; anthropic.last4 = "2222"
     #expect(question(for: .intercept(id: "anthropic"), among: [anthropic])
-        .hasSuffix("\nClaude Code signed in with a subscription stops working, and its requests are charged to this key."))
+        .hasSuffix("\nClaude Code signed in with a subscription keeps its own sign-in and is not charged to this key."))
 
     let dir = try folder()
     var store = Store(dir: dir); store.resolvers = "\(dir)/resolver"
@@ -353,4 +353,27 @@ func caddyServesACaughtHost() async throws {
     let events = log.split(separator: "\n").compactMap(Event.init(line:))
     #expect(events.contains { $0.caught && $0.refused == "switched_off" && $0.path == "/search" } && !log.contains("SECRET"))
     #expect(try FileManager.default.attributesOfItem(atPath: "\(dir)/\(Place.log)")[.posixPermissions] as? Int == 0o640)
+}
+
+@Test func aSubscriptionsOwnSignInGoesOnWithoutTheKey() throws {
+    var anthropic = known("anthropic")!; anthropic.last4 = "2222"; anthropic.intercepts = true
+    let text = caddyfile(services: [anthropic], dir: "/Library/KeyProxy")
+    let site = try #require(text.components(separatedBy: "\nhttps://api.anthropic.com {").last)
+    let own = try #require(site.range(of: "@own_sign_in header_regexp Authorization ^Bearer\\s+sk-ant-oat[0-9]{2}-"))
+    let handled = try #require(site.range(of: "handle @own_sign_in {")), keyed = try #require(site.range(of: "handle @anthropic {"))
+    #expect(own.lowerBound < handled.lowerBound && handled.lowerBound < keyed.lowerBound)    // before the paths, the switch and the key
+    let passed = String(site[handled.lowerBound..<keyed.lowerBound])
+    #expect(!passed.contains("private/") && !passed.contains("X-Api-Key") && passed.contains("reverse_proxy https://api.anthropic.com"))
+    #expect(!caddyfile(services: [tavily(caught: true)]).contains("own_sign_in"))
+    if let caddy = ProcessInfo.processInfo.environment["KP_CADDY"] {    // Caddy itself reads it
+        let file = "\(try folder())/Caddyfile"
+        try text.write(toFile: file, atomically: true, encoding: .utf8)
+        let adapted = runAll([caddy, "adapt", "--config", file])
+        #expect(adapted.code == 0 && adapted.text.contains(#"sk-ant-oat[0-9]{2}-"#), "\(adapted.text.suffix(300))")
+    }
+    anthropic.intercepts = nil
+    #expect(!caddyfile(services: [anthropic]).contains("own_sign_in"))    // at our own address a program asked for the key
+    let line = #"{"ts":"2026-12-28T20:00:00.000+0000","status":200,"duration":1,"service":"anthropic","method":"POST","path":"/v1/messages","intercepted":true,"own_sign_in":true}"#
+    let event = try #require(Event(line: line[...]))
+    #expect(event.caught && event.ownSignIn)
 }

@@ -160,10 +160,31 @@ private func site(_ s: Service, dir: String) -> String {
     \(outsider(hosts: [s.host, "\(s.host):443"]))
     	route {
     \(refuseOutsider(url: url))
+    \(s.host == anthropicHost ? ownSignIn(s) : "")\
     \(block(s, dir: dir, caught: true))
     	}
     \(errors(dir: dir))
     }
+
+    """
+}
+
+let anthropicHost = "api.anthropic.com"
+
+/// Claude Code signed in with a subscription sends its own token: that request goes on as it came, with no key of
+/// ours, on any path and also while the service is off. The key is lent only to programs without a sign-in of their own.
+/// A token of another form gets the key, and the owner pays by it: the test on the temporary Mac shows the form still holds.
+private func ownSignIn(_ s: Service) -> String {
+    """
+    	@own_sign_in header_regexp Authorization ^Bearer\\s+sk-ant-oat[0-9]{2}-
+    	handle @own_sign_in {
+    		log_append <service \(s.id)
+    		log_append <own_sign_in true
+    		reverse_proxy https://\(s.host) {
+    			header_up Host \(s.host)
+    			import unchanged
+    		}
+    	}
 
     """
 }
