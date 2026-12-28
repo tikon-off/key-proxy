@@ -113,6 +113,8 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **Caddy starts through the helper,** which opens port 443 as root, hands the sockets over and becomes `_keyproxy`. A third service, under `nobody`, answers for the caught names.
 - **Turning it off needs no password:** it only takes away. Trust is given by the owner in macOS's own window; a root service cannot ask for it.
 - **After an attack of a separate agent:** port 80 is held too and refuses; subdomains are asked further instead of denied; launchd holds the name service's port; catching is refused while another program has 443 or 80; the authority excludes every IP address; trust is taken back by the window before the certificate is forgotten.
+- **After a second attack, of those changes:** the name service asks further only for the subdomains of caught names and refuses any other, so a program held to this Mac cannot use it as a way out; it counts as ours only under `nobody`, since launchd holds every account's sockets; removal takes from the keychain only certificates named exactly “Key Proxy <host>”.
+- **Python from Xcode's tools** does not read `SSL_CERT_FILE`; the README says to use `REQUESTS_CA_BUNDLE` there.
 - **A new key of a caught host** is checked at the address the name servers give, or the check would reach Key Proxy and its old key.
 - **Also:** “Start Again” no longer runs in the middle of a change; the log is readable by administrators only; a key file that cannot be removed is reported.
 
