@@ -125,6 +125,7 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **A word per agent.** A page "Agents" gives each program a word to send in place of a key: a New Zealand bird, picked at random among the unused ones, which the owner may rename. History shows who asked, and a service with a key can be closed to one agent.
 - **No password for agents.** An unknown program passes as "unnamed" with everything a service allows, so no setting of an agent grants more than that. The words are not secrets and not a boundary; `/Library/KeyProxy/agents.json` is readable by all and written only by the helper.
 - **The word is the injection boundary.** It goes into Caddy's configuration, so only small Latin letters, digits and hyphens are accepted, checked by the helper and again when the configuration is written.
+- **After an attack of a separate agent:** a word after `token` (as gh sends it) is known too; a damaged list of agents counts as none, in the helper and in the window, so it never stops turning off a catch. Left: a new agent may get the word of a deleted one.
 - **No header value reaches the log.** Caddy takes a word from a header only if it is a word of the list; a caller of a caught host may carry a real key there.
 
 ## Next
