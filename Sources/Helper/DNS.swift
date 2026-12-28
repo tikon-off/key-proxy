@@ -6,8 +6,9 @@ enum NameDecision: Equatable {
     case forward    // not ours: the Mac's own name server knows
 }
 
-/// What our name service does with a question: the caught hosts are this Mac, any other name is asked further.
-/// macOS asks it for the names a file in /etc/resolver points here, and those cover all their subdomains.
+/// What our name service does with a question: the caught hosts are this Mac, their subdomains are asked further,
+/// and any other name is refused: macOS asks us only for the names a file in /etc/resolver points here, so another
+/// name comes from a program that would use us as a way out, past a sandbox that leaves it only this Mac.
 /// nil: not a plain question, so nothing is sent.
 func dnsAnswer(_ query: [UInt8], names: Set<String>) -> NameDecision? {
     // Header: two bytes of id, two of flags, then the counts of questions, answers, authorities and additions.
@@ -25,7 +26,10 @@ func dnsAnswer(_ query: [UInt8], names: Set<String>) -> NameDecision? {
     }
     guard at + 5 <= query.count, at - 12 < 255, query[at + 3] == 0, query[at + 4] == 1 else { return nil }    // class IN
     let question = query[12...(at + 4)], type = Int(query[at + 1]) << 8 | Int(query[at + 2])
-    if !names.contains(labels.joined(separator: ".")) { return .forward }
+    let name = labels.joined(separator: ".")
+    if !names.contains(name) {
+        return names.contains(where: { name.hasSuffix(".\($0)") }) ? .forward : .answer(failure(query, code: 5))
+    }
     let address: [UInt8]? = type == 1 ? [127, 0, 0, 1] : type == 28 ? [UInt8](repeating: 0, count: 15) + [1] : nil
     var answer: [UInt8] = [query[0], query[1], 0x84 | (query[2] & 1), 0]    // ours, no error
     answer += [0, 1, 0, address == nil ? 0 : 1, 0, 0, 0, 0]
@@ -38,9 +42,12 @@ func dnsAnswer(_ query: [UInt8], names: Set<String>) -> NameDecision? {
 }
 
 /// "The server failed": the question itself, marked as an answer.
-func serverFailure(_ query: [UInt8]) -> [UInt8] {
+func serverFailure(_ query: [UInt8]) -> [UInt8] { failure(query, code: 2) }
+
+/// The question itself, marked as an answer with that error: 2 the server failed, 5 refused.
+func failure(_ query: [UInt8], code: UInt8) -> [UInt8] {
     var answer = query
-    answer[2] = 0x80 | (query[2] & 1); answer[3] = 0x82
+    answer[2] = 0x80 | (query[2] & 1); answer[3] = 0x80 | code
     return answer
 }
 
@@ -51,10 +58,10 @@ func upstream(in resolvConf: String) -> String? {
 }
 
 /// Asks that server and returns what it says, as it is; nil after 2 seconds.
-private func ask(_ server: String, _ query: [UInt8]) -> [UInt8]? {
+func ask(_ server: String, _ query: [UInt8], port: String = "53") -> [UInt8]? {
     var hints = addrinfo(), found: UnsafeMutablePointer<addrinfo>?
     hints.ai_flags = AI_NUMERICHOST; hints.ai_socktype = SOCK_DGRAM
-    guard getaddrinfo(server, "53", &hints, &found) == 0, let found else { return nil }
+    guard getaddrinfo(server, port, &hints, &found) == 0, let found else { return nil }
     defer { freeaddrinfo(found) }
     let file = socket(found.pointee.ai_family, SOCK_DGRAM, 0)
     guard file >= 0 else { return nil }

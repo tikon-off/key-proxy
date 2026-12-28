@@ -53,8 +53,8 @@ private func listening(_ which: String) -> [Owner] {
     return owners(in: runAll(process).text)
 }
 
-/// Ours is the daemon under "nobody", or launchd itself holding the socket for it.
-func isNameService(_ owner: Owner) -> Bool { owner.user == "nobody" || (owner.pid == 1 && owner.command == "launchd") }
+/// Ours is the daemon under "nobody". launchd alone is not enough: it holds the sockets of every account's agents.
+func isNameService(_ owner: Owner) -> Bool { owner.user == "nobody" }
 
 /// Why hosts cannot be caught now, or nil. A port is refused also when another program holds it on every address:
 /// ours would take this Mac's own address from it without a word.
@@ -136,7 +136,9 @@ struct Caddy {
     }
 
     private func nameServiceRuns() -> Bool {
-        listening("UDP@127.0.0.1:\(Place.nameServicePort)").contains(where: isNameService)
+        // launchd starts it at the first question: one it refuses at once, asked of no other server.
+        _ = ask("127.0.0.1", [0x4B, 0x50, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7] + Array("invalid".utf8) + [0, 0, 1, 0, 1], port: "\(Place.nameServicePort)")
+        return listening("UDP@127.0.0.1:\(Place.nameServicePort)").contains(where: isNameService)
             && run("/bin/launchctl", "print", "system/\(dnsLabel)").code == 0
     }
 

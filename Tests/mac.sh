@@ -383,7 +383,8 @@ part_intercept() {
     has "plain http is refused by name" "$(curl -q -s --noproxy '*' --max-time 10 -w ' %{http_code}' http://api.tavily.com/search)" use_https
     has "a port given with the name is fine" "$(caught /crawl -H 'Host: api.tavily.com:443')" path_not_allowed
     has "the name service knows the host" "$(dig @127.0.0.1 -p 5354 +short A api.tavily.com)" 127.0.0.1
-    has "and asks further for other names" "$(dig @127.0.0.1 -p 5354 +time=5 A www.apple.com)" "status: NOERROR"
+    has "it asks further for the host's subdomains" "$(dig @127.0.0.1 -p 5354 +time=5 A www.api.tavily.com)" "status: NXDOMAIN"
+    has "and refuses other names: no way out past a sandbox" "$(dig @127.0.0.1 -p 5354 +time=5 A www.apple.com)" "status: REFUSED"
     hasnt "a subdomain is not this Mac" "$(dig @127.0.0.1 -p 5354 +short A www.api.tavily.com)" 127.0.0.1
     local said; said=$(caught /search -H 'Authorization: Bearer the-programs-own' -H 'Content-Type: application/json' -d '{"query":"x"}'); echo "$said"
     has "the real Tavily refuses our made-up key" "$said" " 401"

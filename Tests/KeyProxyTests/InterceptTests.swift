@@ -65,7 +65,7 @@ private func answered(_ packet: [UInt8], _ names: Set<String>) throws -> [UInt8]
     return bytes
 }
 
-@Test func theNameServiceAnswersForTheCaughtHostsAndAsksFurtherForTheRest() throws {
+@Test func theNameServiceAnswersForTheCaughtHostsAsksFurtherForTheirSubdomainsAndRefusesTheRest() throws {
     let names: Set = ["api.tavily.com"]
     let a = try answered(query("api.tavily.com"), names)
     #expect(Array(a[0..<12]) == [0xAB, 0xCD, 0x85, 0, 0, 1, 0, 1, 0, 0, 0, 0])
@@ -74,8 +74,12 @@ private func answered(_ packet: [UInt8], _ names: Set<String>) throws -> [UInt8]
     #expect(six[7] == 1 && Array(six.suffix(18)) == [0, 16] + [UInt8](repeating: 0, count: 15) + [1])
     let other = try answered(query("api.tavily.com", type: 65), names)
     #expect(other[3] == 0 && other[7] == 0)    // no error, no answers
-    for name in ["api.example.com", "www.api.tavily.com", "a.b.api.tavily.com", "tavily.com"] {    // subdomains exist as before
+    for name in ["www.api.tavily.com", "a.b.api.tavily.com", "WWW.API.tavily.com"] {    // subdomains exist as before
         #expect(dnsAnswer(query(name), names: names) == .forward, "\(name)")
+    }
+    for name in ["api.example.com", "tavily.com", "xapi.tavily.com", "api.tavily.com.evil.com", "invalid"] {    // no way out
+        let refused = try answered(query(name), names)
+        #expect(refused[3] == 0x85 && refused[7] == 0, "\(name)")
     }
     let upper = try answered(query("API.Tavily.COM"), names)
     #expect(upper[7] == 1 && upper[13..<16].elementsEqual(Array("API".utf8)))    // the question goes back as asked
@@ -108,7 +112,7 @@ private func answered(_ packet: [UInt8], _ names: Set<String>) throws -> [UInt8]
     #expect(catchingObstacle(nameService: true, on443: theirs, on80: []) == "Port 443 is taken by the program “nginx”: quit it first.")
     #expect(catchingObstacle(nameService: true, on443: ours, on80: theirs)?.hasPrefix("Port 80 is taken") == true)
     #expect(catchingObstacle(nameService: false, on443: [], on80: [])?.contains("name service") == true)
-    #expect(isNameService((1, "root", "launchd")) && isNameService((40, "nobody", "helper")))
+    #expect(!isNameService((1, "root", "launchd")) && isNameService((40, "nobody", "helper")))    // launchd holds every account's sockets
     #expect(!isNameService((500, "alex", "launchd")) && !isNameService((40, "alex", "python")) && !isNameService((40, "root", "other")))
 }
 
@@ -130,7 +134,7 @@ private func answered(_ packet: [UInt8], _ names: Set<String>) throws -> [UInt8]
 }
 
 @Test func theWindowAsksBeforeCatching() throws {
-    let start = "Catch api.tavily.com for every program on this Mac.\nAny program that calls api.tavily.com, will reach Key Proxy instead, and its requests will carry key ••••\u{a0}1111 while “Tavily” is on; web pages in browsers are refused. Programs that use their own key there will use this one.\nOther ports of that name also lead to this Mac and are not served."
+    let start = "Catch api.tavily.com for every program on this Mac.\nAny program that calls api.tavily.com will reach Key Proxy instead, and its requests will carry key ••••\u{a0}1111 while “Tavily” is on; web pages in browsers are refused. Programs that use their own key there will use this one.\nOther ports of that name also lead to this Mac and are not served."
     #expect(question(for: .intercept(id: "tavily"), among: [tavily(caught: false)]) == start)
     var github = known("github")!; github.last4 = "3333"
     #expect(question(for: .intercept(id: "github"), among: [github]).contains("this one. Everything the key allows is open.\nOther ports"))
@@ -268,7 +272,12 @@ private func forged(_ store: Store, _ host: String, for name: String) throws -> 
 }
 
 @Test func removalFindsEveryCertificateOfOurs() {
-    #expect(fingerprints(in: "SHA-256 hash: AB\nSHA-1 hash: 0123\nkeychain: \"x\"\nSHA-1 hash: 4567\n") == ["0123", "4567"])
+    func item(_ print: String, _ label: String) -> String {
+        "SHA-256 hash: AB\nSHA-1 hash: \(print)\nkeychain: \"/Library/Keychains/System.keychain\"\nattributes:\n    \"alis\"<blob>=\"\(label)\"\n    \"labl\"<blob>=\"\(label)\"\n"
+    }
+    let found = item("0123", "Key Proxy api.tavily.com") + item("4567", "Monkey Proxy CA") + item("89AB", "key proxy api.x.com")
+        + item("CDEF", "Key Proxy Root") + item("1111", "Key Proxy api.exa.ai")
+    #expect(fingerprints(in: found) == ["0123", "1111"])
 }
 
 @Test func theCheckOfACaughtHostGoesPastThisMac() {

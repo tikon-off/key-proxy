@@ -56,8 +56,19 @@ func removeFromKeychain() {
     }
 }
 
+/// Those named exactly "Key Proxy <host>": security finds by any part of the name, in any case, so "Monkey Proxy" too.
 func fingerprints(in found: String) -> [String] {
-    found.split(separator: "\n").filter { $0.hasPrefix("SHA-1 hash: ") }.map { String($0.dropFirst("SHA-1 hash: ".count)) }
+    var prints: [String] = [], current: String?
+    for line in found.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+        if line.hasPrefix("SHA-256 hash: ") { current = nil }
+        if line.hasPrefix("SHA-1 hash: ") { current = String(line.dropFirst("SHA-1 hash: ".count)) }
+        let label = "\"labl\"<blob>=\"Key Proxy "
+        if let print = current, line.hasPrefix(label), line.hasSuffix("\""),
+           Rules.isHostName(String(line.dropFirst(label.count).dropLast())) {
+            prints.append(print); current = nil
+        }
+    }
+    return prints
 }
 
 extension Changes {
