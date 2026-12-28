@@ -3,6 +3,7 @@ import Shared
 
 let label = "local.key-proxy"
 let account = "_keyproxy"
+let dnsLabel = "local.key-proxy.dns"
 
 /// Runs a system program and returns its exit code and everything it printed. `input` is what it reads:
 /// a secret goes that way, because every account can read the arguments of a running program.
@@ -30,12 +31,14 @@ func runAll(_ command: [String], input: String? = nil) -> (code: Int32, text: St
 
 func accountIDs() -> (uid_t, gid_t)? { getpwnam(account).map { ($0.pointee.pw_uid, $0.pointee.pw_gid) } }
 
+typealias Owner = (pid: Int, user: String, command: String)
+
 /// Who has a socket open, from what `lsof -FcL` prints: one program after another, a letter before each field.
-func owners(in lsof: String) -> [(user: String, command: String)] {
-    var found: [(user: String, command: String)] = []
+func owners(in lsof: String) -> [Owner] {
+    var found: [Owner] = []
     for field in lsof.split(separator: "\n") {
         switch field.first {
-        case "p": found.append(("", ""))
+        case "p": found.append((Int(field.dropFirst()) ?? 0, "", ""))
         case "c" where !found.isEmpty: found[found.count - 1].command = String(field.dropFirst())
         case "L" where !found.isEmpty: found[found.count - 1].user = String(field.dropFirst())
         default: break
@@ -44,10 +47,25 @@ func owners(in lsof: String) -> [(user: String, command: String)] {
     return found
 }
 
-private func listening(_ which: String...) -> [(user: String, command: String)] {
-    let tcp = which[0].hasPrefix("TCP") ? ["-sTCP:LISTEN"] : []
-    let process = ["/usr/sbin/lsof", "-nP", "-i\(which[0])", "-FcL"] + tcp
+private func listening(_ which: String) -> [Owner] {
+    let tcp = which.hasPrefix("TCP") ? ["-sTCP:LISTEN"] : []
+    let process = ["/usr/sbin/lsof", "-nP", "-i\(which)", "-FcL"] + tcp
     return owners(in: runAll(process).text)
+}
+
+/// Ours is the daemon under "nobody", or launchd itself holding the socket for it.
+func isNameService(_ owner: Owner) -> Bool { owner.user == "nobody" || (owner.pid == 1 && owner.command == "launchd") }
+
+/// Why hosts cannot be caught now, or nil. A port is refused also when another program holds it on every address:
+/// ours would take this Mac's own address from it without a word.
+func catchingObstacle(nameService: Bool, on443: [Owner], on80: [Owner]) -> String? {
+    if !nameService { return "The name service of Key Proxy is not running. Restart the Mac or install Key Proxy again." }
+    for (port, owners) in [(443, on443), (80, on80)] {
+        if let other = owners.first(where: { $0.user != account }) {
+            return "Port \(port) is taken by the program “\(other.command.prefix(40))”: quit it first."
+        }
+    }
+    return nil
 }
 
 /// The Caddy that runs as local.key-proxy.
@@ -117,13 +135,30 @@ struct Caddy {
         return Health(running: false)
     }
 
+    private func nameServiceRuns() -> Bool {
+        listening("UDP@127.0.0.1:\(Place.nameServicePort)").contains(where: isNameService)
+            && run("/bin/launchctl", "print", "system/\(dnsLabel)").code == 0
+    }
+
+    func obstacle() -> String? {
+        catchingObstacle(nameService: nameServiceRuns(), on443: listening("TCP:443"), on80: listening("TCP:80"))
+    }
+
+    /// Whether this Mac's own ports 443 and 80 are Caddy's.
+    func holdsPorts() -> Bool {
+        [443, 80].allSatisfy { listening("TCP@127.0.0.1:\($0)").contains { $0.user == account } }
+    }
+
     /// health() and what the Interception page needs besides.
     func fullHealth() -> Health {
         var now = health()
-        let ours = listening("TCP@127.0.0.1:443").contains { $0.user == account }
-        now.catching = ours
-        if !ours { now.portTaken = listening("TCP:443").first { $0.user != account }.map { String($0.command.prefix(40)) } }
-        now.dns = listening("UDP@127.0.0.1:\(Place.nameServicePort)").contains { $0.user == "nobody" }
+        now.catching = holdsPorts()
+        for port in [443, 80] where now.portTaken == nil {
+            if let other = listening("TCP:\(port)").first(where: { $0.user != account }) {
+                now.portTaken = String(other.command.prefix(40)); now.takenPort = port
+            }
+        }
+        now.dns = nameServiceRuns()
         return now
     }
 

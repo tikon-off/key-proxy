@@ -34,12 +34,14 @@ private func tavily(caught: Bool) -> Service {
     let site = String(text[start.lowerBound...]), local = String(text[..<start.lowerBound])
     #expect(text.contains("\tservers {\n\t\tprotocols h1 h2\n\t}"))
     for line in ["bind fd/3 fd/4", "tls /Library/KeyProxy/certificates/api.tavily.com.pem /Library/KeyProxy/private/tls-api.tavily.com.key",
-                 "log_append <intercepted true", "header Host api.tavily.com\n", "header !Origin", "header !Sec-Fetch-Site", "caller_not_allowed",
+                 "log_append <intercepted true", "header Host api.tavily.com\n", "header Host api.tavily.com:443\n", "header !Origin", "header !Sec-Fetch-Site", "caller_not_allowed",
                  "vars {path} /search /extract /usage", "reverse_proxy https://api.tavily.com {", "{file./Library/KeyProxy/private/tavily.key}",
                  "switched_off", "path_not_allowed", "handle_errors 504"] {
         #expect(site.contains(line), "\(line)")
     }
     #expect(!site.contains("/tavily/") && !site.contains("uri strip_prefix") && !site.contains("@_list"))
+    let plainHttp = String(site[site.range(of: "\nhttp://api.tavily.com {")!.lowerBound...])
+    #expect(plainHttp.contains("bind fd/5 fd/6") && plainHttp.contains("use_https") && !plainHttp.contains("reverse_proxy") && !plainHttp.contains(".key"))
     // The part for 8091 is the same, but for the global option and the revision.
     func rules(_ text: String) -> Substring { text[text.range(of: "http://:8091")!.lowerBound...].replacing(#/"revision":"[0-9a-f]+"/#, with: "") }
     #expect(rules(local) == rules(plain))
@@ -58,24 +60,36 @@ private func query(_ name: String, type: UInt8 = 1, flags: UInt8 = 1, questions:
     return bytes + [0, 0, type, 0, 1]
 }
 
-@Test func theNameServiceAnswersOnlyForTheCaughtHosts() throws {
+private func answered(_ packet: [UInt8], _ names: Set<String>) throws -> [UInt8] {
+    guard case let .answer(bytes) = dnsAnswer(packet, names: names) else { throw Failure("no answer of our own") }
+    return bytes
+}
+
+@Test func theNameServiceAnswersForTheCaughtHostsAndAsksFurtherForTheRest() throws {
     let names: Set = ["api.tavily.com"]
-    let a = try #require(dnsAnswer(query("api.tavily.com"), names: names))
+    let a = try answered(query("api.tavily.com"), names)
     #expect(Array(a[0..<12]) == [0xAB, 0xCD, 0x85, 0, 0, 1, 0, 1, 0, 0, 0, 0])
     #expect(Array(a.suffix(16)) == [0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, 127, 0, 0, 1])
-    let six = try #require(dnsAnswer(query("api.tavily.com", type: 28), names: names))
+    let six = try answered(query("api.tavily.com", type: 28), names)
     #expect(six[7] == 1 && Array(six.suffix(18)) == [0, 16] + [UInt8](repeating: 0, count: 15) + [1])
-    let other = try #require(dnsAnswer(query("api.tavily.com", type: 65), names: names))
+    let other = try answered(query("api.tavily.com", type: 65), names)
     #expect(other[3] == 0 && other[7] == 0)    // no error, no answers
-    for name in ["api.example.com", "www.api.tavily.com", "tavily.com"] {
-        let none = try #require(dnsAnswer(query(name), names: names))
-        #expect(none[3] == 3 && none[7] == 0, "\(name)")
+    for name in ["api.example.com", "www.api.tavily.com", "a.b.api.tavily.com", "tavily.com"] {    // subdomains exist as before
+        #expect(dnsAnswer(query(name), names: names) == .forward, "\(name)")
     }
-    let upper = try #require(dnsAnswer(query("API.Tavily.COM"), names: names))
+    let upper = try answered(query("API.Tavily.COM"), names)
     #expect(upper[7] == 1 && upper[13..<16].elementsEqual(Array("API".utf8)))    // the question goes back as asked
     // Resolvers add their options after the question.
     var extended = query("api.tavily.com"); extended[11] = 1; extended += [0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 0]
-    #expect(dnsAnswer(extended, names: names)?[7] == 1)
+    #expect(try answered(extended, names)[7] == 1)
+}
+
+@Test func theNameServiceNeverAsksThisMac() {
+    #expect(upstream(in: "# comment\nsearch lan\nnameserver 127.0.0.1\nnameserver ::1\nnameserver\t192.168.1.1\nnameserver 1.1.1.1\n") == "192.168.1.1")
+    #expect(upstream(in: "nameserver fe80::1%en0\n") == "fe80::1%en0")
+    #expect(upstream(in: "nameserver 127.0.0.1\nnameserver 0.0.0.0\n") == nil && upstream(in: "") == nil)
+    let asked = query("www.api.tavily.com"), failed = serverFailure(asked)
+    #expect(failed[0..<2] == asked[0..<2] && failed[2] == 0x81 && failed[3] == 0x82 && failed[4...] == asked[4...])
 }
 
 @Test func theNameServiceIgnoresWhatIsNotAPlainQuestion() {
@@ -86,6 +100,16 @@ private func query(_ name: String, type: UInt8 = 1, flags: UInt8 = 1, questions:
                           query("api.tavily.com", questions: 2), pointer, chaos, good + [UInt8](repeating: 0, count: 500),
                           Array(good[0..<12]) + [63, 1, 2, 3, 4]]
     for (index, packet) in bad.enumerated() { #expect(dnsAnswer(packet, names: names) == nil, "\(index)") }
+}
+
+@Test func catchingWaitsForItsOwnPortsAndNameService() {
+    let ours: [Owner] = [(10, "_keyproxy", "caddy")], theirs: [Owner] = [(10, "_keyproxy", "caddy"), (11, "alex", "nginx")]
+    #expect(catchingObstacle(nameService: true, on443: [], on80: []) == nil && catchingObstacle(nameService: true, on443: ours, on80: ours) == nil)
+    #expect(catchingObstacle(nameService: true, on443: theirs, on80: []) == "Port 443 is taken by the program “nginx”: quit it first.")
+    #expect(catchingObstacle(nameService: true, on443: ours, on80: theirs)?.hasPrefix("Port 80 is taken") == true)
+    #expect(catchingObstacle(nameService: false, on443: [], on80: [])?.contains("name service") == true)
+    #expect(isNameService((1, "root", "launchd")) && isNameService((40, "nobody", "helper")))
+    #expect(!isNameService((500, "alex", "launchd")) && !isNameService((40, "alex", "python")) && !isNameService((40, "root", "other")))
 }
 
 @Test func whatCannotBeCaught() {
@@ -106,8 +130,10 @@ private func query(_ name: String, type: UInt8 = 1, flags: UInt8 = 1, questions:
 }
 
 @Test func theWindowAsksBeforeCatching() throws {
-    let start = "Catch api.tavily.com for every program on this Mac.\nAny program that calls api.tavily.com, browsers included, will reach Key Proxy instead, and its requests will carry key ••••\u{a0}1111 while “Tavily” is on. Programs that use their own key there will use this one."
+    let start = "Catch api.tavily.com for every program on this Mac.\nAny program that calls api.tavily.com, will reach Key Proxy instead, and its requests will carry key ••••\u{a0}1111 while “Tavily” is on; web pages in browsers are refused. Programs that use their own key there will use this one.\nOther ports of that name also lead to this Mac and are not served."
     #expect(question(for: .intercept(id: "tavily"), among: [tavily(caught: false)]) == start)
+    var github = known("github")!; github.last4 = "3333"
+    #expect(question(for: .intercept(id: "github"), among: [github]).contains("this one. Everything the key allows is open.\nOther ports"))
     var anthropic = known("anthropic")!; anthropic.last4 = "2222"
     #expect(question(for: .intercept(id: "anthropic"), among: [anthropic])
         .hasSuffix("\nClaude Code signed in with a subscription stops working, and its requests are charged to this key."))
@@ -115,6 +141,9 @@ private func query(_ name: String, type: UInt8 = 1, flags: UInt8 = 1, questions:
     let dir = try folder()
     var store = Store(dir: dir); store.resolvers = "\(dir)/resolver"
     let changes = Changes(store)
+    changes.obstacle = { "Port 443 is taken." }
+    #expect(throws: Failure.self) { try changes.checked(.intercept(id: "tavily"), [tavily(caught: false)]) }
+    changes.obstacle = { nil }    // the test does not look at this Mac's ports
     #expect(throws: Never.self) { try changes.checked(.intercept(id: "tavily"), [tavily(caught: false)]) }
     #expect(throws: Failure.self) { try changes.checked(.intercept(id: "tavily"), [tavily(caught: true)]) }
     #expect(throws: Failure.self) { try changes.checked(.intercept(id: "none"), []) }
@@ -154,7 +183,6 @@ private func trusts(_ leaf: SecCertificate, _ host: String, anchor: SecCertifica
     try store.makeCertificates(for: host)
     #expect(try trusts(certificate(store.certificateFile(host)), host, anchor: certificate(store.authorityFile(host))))
     #expect(try !trusts(certificate(store.certificateFile(host)), "api.example.com", anchor: certificate(store.authorityFile(host))))
-    #expect(store.fingerprint(of: host)?.count == 40)
     for (path, mode) in [(store.authorityKey(host), 0o400), (store.certificateKey(host), 0o400), (store.certificateFile(host), 0o644)] {
         #expect(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int == mode, "\(path)")
     }
@@ -178,6 +206,71 @@ private func trusts(_ leaf: SecCertificate, _ host: String, anchor: SecCertifica
     #expect(try text("\(dir)/\(Place.bundle)").isEmpty && !FileManager.default.fileExists(atPath: store.authorityKey(host)))
 }
 
+/// A certificate the authority's own key signs for something else, as a thief of that key would.
+private func forged(_ store: Store, _ host: String, for name: String) throws -> SecCertificate {
+    let dir = "\(store.dir)/forged"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try """
+    [req]
+    distinguished_name=dn
+    [dn]
+    [leaf]
+    basicConstraints=critical,CA:false
+    keyUsage=critical,digitalSignature
+    extendedKeyUsage=serverAuth
+    subjectAltName=\(name)
+    authorityKeyIdentifier=keyid
+
+    """.write(toFile: "\(dir)/settings", atomically: true, encoding: .utf8)
+    for step in [["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "\(dir)/key"],
+                 ["req", "-new", "-key", "\(dir)/key", "-out", "\(dir)/csr", "-subj", "/CN=forged", "-config", "\(dir)/settings"],
+                 ["x509", "-req", "-sha256", "-in", "\(dir)/csr", "-CA", store.authorityFile(host), "-CAkey", store.authorityKey(host),
+                  "-CAcreateserial", "-CAserial", "\(dir)/serial", "-out", "\(dir)/pem", "-days", "800", "-extfile", "\(dir)/settings", "-extensions", "leaf"]] {
+        let answer = runAll(["/usr/bin/openssl"] + step)
+        if answer.code != 0 { throw Failure(answer.text) }
+    }
+    return try #require(Trust.certificate(pem: String(contentsOfFile: "\(dir)/pem", encoding: .utf8)))
+}
+
+@Test func theAuthorityVouchesForNoOtherNameAndNoAddress() throws {
+    let dir = try folder(), store = Store(dir: dir), host = "api.tavily.com"
+    try store.makeCertificates(for: host)
+    let anchor = try #require(Trust.certificate(pem: String(contentsOfFile: store.authorityFile(host), encoding: .utf8)))
+    #expect(try trusts(forged(store, host, for: "DNS:\(host)"), host, anchor: anchor))    // the forging itself works
+    #expect(try !trusts(forged(store, host, for: "DNS:evil.example.com"), "evil.example.com", anchor: anchor))
+    #expect(try !trusts(forged(store, host, for: "IP:127.0.0.1"), "127.0.0.1", anchor: anchor))
+    #expect(try !trusts(forged(store, host, for: "IP:192.168.1.1"), "192.168.1.1", anchor: anchor))
+}
+
+/// Without the exclusions, as the builds before this one made them.
+@Test func anAuthorityThatDoesNotExcludeAddressesIsMadeAnew() throws {
+    let dir = try folder(), store = Store(dir: dir), host = "api.tavily.com", old = "\(dir)/old"
+    try "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:true\n".write(toFile: old, atomically: true, encoding: .utf8)
+    #expect(runAll(["/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", store.authorityKey(host)]).code == 0)
+    #expect(runAll(["/usr/bin/openssl", "req", "-x509", "-new", "-key", store.authorityKey(host), "-out", store.authorityFile(host),
+                    "-days", "10", "-subj", "/CN=old", "-config", old, "-extensions", "ca"]).code == 0)
+    let before = try String(contentsOfFile: store.authorityFile(host), encoding: .utf8)
+    try store.makeCertificates(for: host)
+    #expect(try String(contentsOfFile: store.authorityFile(host), encoding: .utf8) != before)
+}
+
+@Test func onlyCaddysOwnLogFilesAreLocked() throws {
+    let dir = try folder(), log = "\(dir)/log", files = FileManager.default
+    for name in ["\(log)/key-proxy.log", "\(log)/key-proxy-2026.log", "\(log)/other", "\(dir)/victim", "\(dir)/linked"] {
+        #expect(files.createFile(atPath: name, contents: nil, attributes: [.posixPermissions: 0o600]))
+    }
+    try files.linkItem(atPath: "\(dir)/linked", toPath: "\(log)/key-proxy-hard.log")
+    try files.createSymbolicLink(atPath: "\(log)/key-proxy-soft.log", withDestinationPath: "\(dir)/victim")
+    try lockLogs(in: log, owner: getuid(), group: getgid())
+    func mode(_ path: String) throws -> Int? { try files.attributesOfItem(atPath: path)[.posixPermissions] as? Int }
+    #expect(try mode("\(log)/key-proxy.log") == 0o640 && mode("\(log)/key-proxy-2026.log") == 0o640)
+    for path in ["\(log)/other", "\(dir)/victim", "\(dir)/linked"] { #expect(try mode(path) == 0o600, "\(path)") }
+}
+
+@Test func removalFindsEveryCertificateOfOurs() {
+    #expect(fingerprints(in: "SHA-256 hash: AB\nSHA-1 hash: 0123\nkeychain: \"x\"\nSHA-1 hash: 4567\n") == ["0123", "4567"])
+}
+
 @Test func theCheckOfACaughtHostGoesPastThisMac() {
     #expect(publicAddresses(in: "edge.example.net.\n93.184.216.34\n127.0.0.1\n::1\n2606:2800:220:1::248\n;; no servers\n")
         == ["93.184.216.34", "2606:2800:220:1::248"])
@@ -191,7 +284,7 @@ private func trusts(_ leaf: SecCertificate, _ host: String, anchor: SecCertifica
 
 @Test func whoHasThePort() {
     let found = owners(in: "p12\ncnginx\nLroot\nf6\np40\nccaddy\nL_keyproxy\nf3\n")
-    #expect(found.map(\.command) == ["nginx", "caddy"] && found.map(\.user) == ["root", "_keyproxy"])
+    #expect(found.map(\.command) == ["nginx", "caddy"] && found.map(\.user) == ["root", "_keyproxy"] && found.map(\.pid) == [12, 40])
 }
 
 @Test func historyMarksCaughtRequestsAndSkipsWarnings() throws {
@@ -211,7 +304,7 @@ private func socketOnSomePort() -> (file: Int32, port: UInt16) {
     return (file, UInt16(bigEndian: address.sin_port))
 }
 
-/// The real Caddy with sockets handed over as files 3 and 4, as the launcher does. Only refusals are asked for,
+/// The real Caddy with sockets handed over as files 3 to 6, as the launcher does. Only refusals are asked for,
 /// so nothing leaves this Mac. Run with KP_CADDY=<path of caddy>.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["KP_CADDY"] != nil))
 func caddyServesACaughtHost() async throws {
@@ -219,11 +312,11 @@ func caddyServesACaughtHost() async throws {
     try store.makeCertificates(for: host)
     try store.setKey("SECRET-tavily", for: "tavily"); try store.setEnd(0, for: "tavily")
     try caddyfile(services: [tavily(caught: true)], dir: dir, address: "127.0.0.1:18094").write(toFile: config, atomically: true, encoding: .utf8)
-    let first = socketOnSomePort(), second = socketOnSomePort()
+    let sockets = (0..<4).map { _ in socketOnSomePort() }, first = sockets[0], second = sockets[1], third = sockets[2]
     var actions: posix_spawn_file_actions_t?, child = pid_t()
     posix_spawn_file_actions_init(&actions)
     // Out of the way first: one socket may sit where the other goes.
-    let away = [fcntl(first.file, F_DUPFD, 20), fcntl(second.file, F_DUPFD, 20)]
+    let away = sockets.map { fcntl($0.file, F_DUPFD, 20) }
     for (index, file) in away.enumerated() { posix_spawn_file_actions_adddup2(&actions, file, Int32(3 + index)) }
     posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
     let program = ProcessInfo.processInfo.environment["KP_CADDY"]!
@@ -231,7 +324,7 @@ func caddyServesACaughtHost() async throws {
     arguments.append(nil)
     var environment: [UnsafeMutablePointer<CChar>?] = [strdup("HOME=\(dir)"), nil]
     #expect(posix_spawn(&child, program, &actions, nil, &arguments, &environment) == 0)
-    defer { kill(child, SIGTERM); waitpid(child, nil, 0); for file in away + [first.file, second.file] { close(file) } }
+    defer { kill(child, SIGTERM); waitpid(child, nil, 0); for file in away + sockets.map(\.file) { close(file) } }
 
     func get(_ path: String, _ more: [String] = [], as name: String = host, port: UInt16 = first.port) -> (code: Int32, text: String) {
         runAll(["/usr/bin/curl", "-q", "-s", "--noproxy", "*", "--max-time", "5", "--cacert", store.authorityFile(host),
@@ -242,7 +335,11 @@ func caddyServesACaughtHost() async throws {
     #expect(get("/search", port: second.port).text.contains("switched_off"))
     #expect(get("/crawl").text.contains("path_not_allowed") && get("/").text.contains("path_not_allowed"))
     #expect(get("/search", ["-H", "Origin: https://web.example"]).text.contains("caller_not_allowed"))
+    #expect(get("/search", ["-H", "Host: api.tavily.com:443"]).text.contains("switched_off"))
     #expect(get("/search", as: "api.example.com").code != 0)    // no certificate for another name
+    let plainHttp = runAll(["/usr/bin/curl", "-q", "-s", "--noproxy", "*", "--max-time", "5", "-H", "Authorization: Bearer OWN",
+                            "--connect-to", "\(host):80:127.0.0.1:\(third.port)", "-w", " %{http_code}", "http://\(host)/search"]).text
+    #expect(plainHttp.contains(#""type":"use_https","message":"key-proxy: only https reaches api.tavily.com through Key Proxy.""#) && plainHttp.hasSuffix(" 403"))
     let log = try String(contentsOfFile: "\(dir)/\(Place.log)", encoding: .utf8)
     let events = log.split(separator: "\n").compactMap(Event.init(line:))
     #expect(events.contains { $0.caught && $0.refused == "switched_off" && $0.path == "/search" } && !log.contains("SECRET"))

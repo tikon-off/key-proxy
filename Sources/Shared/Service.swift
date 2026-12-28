@@ -178,12 +178,13 @@ public struct Health: Codable, Equatable, Sendable {
     /// The helper did not answer, but something answers at Key Proxy's address: services that are on may still be used.
     public var unsure: Bool?
     // For the Interception page; nil when nobody looked.
-    public var catching: Bool?      // Key Proxy listens on port 443
-    public var portTaken: String?   // the name of another program that does
+    public var catching: Bool?      // Key Proxy listens on ports 443 and 80
+    public var portTaken: String?   // the name of another program that listens on one of them
+    public var takenPort: Int?      // which one
     public var dns: Bool?           // the name service of Key Proxy runs
-    public init(running: Bool, reason: String? = nil, unsure: Bool? = nil, catching: Bool? = nil, portTaken: String? = nil, dns: Bool? = nil) {
+    public init(running: Bool, reason: String? = nil, unsure: Bool? = nil, catching: Bool? = nil, portTaken: String? = nil, takenPort: Int? = nil, dns: Bool? = nil) {
         self.running = running; self.reason = reason; self.unsure = unsure
-        self.catching = catching; self.portTaken = portTaken; self.dns = dns
+        self.catching = catching; self.portTaken = portTaken; self.takenPort = takenPort; self.dns = dns
     }
 }
 

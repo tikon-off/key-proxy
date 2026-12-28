@@ -12,8 +12,13 @@ extension Store {
     /// Makes what is not there yet: the authority and the certificate, or only the certificate.
     func makeCertificates(for host: String) throws {
         func there(_ paths: String...) -> Bool { paths.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
-        if !there(authorityKey(host), authorityFile(host)) { try inScratch(host) { try makeAuthority(host, $0); try makeCertificate(host, $0) } }
+        if !there(authorityKey(host), authorityFile(host)) || !excludesAddresses(host) { try inScratch(host) { try makeAuthority(host, $0); try makeCertificate(host, $0) } }
         else if !there(certificateKey(host), certificateFile(host)) { try inScratch(host) { try makeCertificate(host, $0) } }
+    }
+
+    /// An authority made without this could vouch for any IP address: a limit on names does not touch those.
+    private func excludesAddresses(_ host: String) -> Bool {
+        openssl("x509", "-noout", "-text", "-in", authorityFile(host)).text.contains("Excluded:")
     }
 
     /// A new certificate of the same authority once less than 60 days are left, so nothing has to be trusted again.
@@ -24,13 +29,6 @@ extension Store {
 
     func dropCertificates(for host: String) {
         for path in [authorityKey(host), certificateKey(host), certificateFile(host), authorityFile(host)] { unlink(path) }
-    }
-
-    /// The SHA-1 of the authority, by which the keychain knows it.
-    func fingerprint(of host: String) -> String? {
-        let answer = openssl("x509", "-noout", "-fingerprint", "-sha1", "-in", authorityFile(host))
-        guard answer.code == 0, let value = answer.text.split(separator: "=").last else { return nil }
-        return value.filter(\.isHexDigit)
     }
 
     /// Both files exist also when nothing is caught: a program whose settings name a missing one trusts nothing at all.
@@ -56,7 +54,7 @@ extension Store {
         [ca]
         basicConstraints=critical,CA:true,pathlen:0
         keyUsage=critical,keyCertSign,cRLSign
-        nameConstraints=critical,permitted;DNS:\(host)
+        nameConstraints=critical,permitted;DNS:\(host),excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0
         subjectKeyIdentifier=hash
         [leaf]
         basicConstraints=critical,CA:false

@@ -2,7 +2,7 @@ import Foundation
 import Shared
 
 private let daemons = "/Library/LaunchDaemons", agents = "/Library/LaunchAgents"
-private let helperLabel = Place.helper, appLabel = "local.key-proxy.app", dnsLabel = "local.key-proxy.dns"
+private let helperLabel = Place.helper, appLabel = "local.key-proxy.app"
 private let app = "Key Proxy.app"
 
 private func plist(_ label: String, _ program: [String], _ more: [String: Any]) -> Data {
@@ -34,6 +34,19 @@ private func checkPlace(_ next: String) throws {
     if lists.range(of: "\n [0-9]+: ", options: .regularExpression) != nil { throw Failure("the program's files have an access list (ACL)") }
 }
 
+/// The folder is Caddy's, so only what can be its own log is touched: a link put there could lead root to any file.
+func lockLogs(in folder: String, owner: uid_t, group: gid_t) throws {
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix("key-proxy") {
+        let path = "\(folder)/\(name)", file = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard file >= 0 else { continue }
+        defer { close(file) }
+        var info = stat()
+        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+              info.st_uid == owner || info.st_uid == 0 else { continue }
+        guard fchown(file, owner, group) == 0, fchmod(file, 0o640) == 0 else { throw Failure("could not lock \(path)") }
+    }
+}
+
 /// The folders a package is unpacked into: a new next.<random> each time, or "next" of the versions before 0.3.1.
 private func isUnpacked(_ name: String) -> Bool { name == "next" || name.hasPrefix("next.") }
 
@@ -58,10 +71,8 @@ func install() throws {
         if mkdir(folder, mode_t(mode) & 0o700) != 0 && errno != EEXIST { throw Failure("could not create \(folder)") }
         guard lchown(folder, owner, group) == 0, chmod(folder, mode_t(mode)) == 0 else { throw Failure("could not lock \(folder)") }
     }
-    for name in (try? files.contentsOfDirectory(atPath: "\(dir)/log")) ?? [] {    // written when every account could read them
-        let path = "\(dir)/log/\(name)"
-        guard lchown(path, ids.0, admin) == 0, lchmod(path, 0o640) == 0 else { throw Failure("could not lock \(path)") }
-    }
+    try lockLogs(in: "\(dir)/log", owner: ids.0, group: admin)    // written when every account could read them
+    run("/usr/bin/tmutil", "addexclusion", "\(dir)/\(Place.authority)")    // destroyed keys should leave no copies; may fail
 
     let store = Store(owner: ids), caddy = Caddy(store: store)
     let fresh = !files.fileExists(atPath: store.servicesFile)
@@ -113,7 +124,9 @@ func install() throws {
     guard rename("\(next)/\(app)", "\(dir)/\(app)") == 0 else { throw Failure("could not install the app") }
     try store.write(plist(helperLabel, ["\(dir)/helper"], ["MachServices": [helperLabel: true], "RunAtLoad": false]),
                     to: "\(daemons)/\(helperLabel).plist", mode: 0o644)
-    try store.write(plist(dnsLabel, ["\(dir)/helper", "dns"], ["UserName": "nobody", "KeepAlive": true]),
+    // launchd opens the port, as root: a program that waits on it for every address cannot take it first.
+    let listen = ["SockNodeName": "127.0.0.1", "SockServiceName": String(Place.nameServicePort), "SockType": "dgram", "SockFamily": "IPv4"]
+    try store.write(plist(dnsLabel, ["\(dir)/helper", "dns"], ["UserName": "nobody", "KeepAlive": true, "Sockets": ["Listeners": listen]]),
                     to: "\(daemons)/\(dnsLabel).plist", mode: 0o644)
     try store.write(plist(appLabel, ["\(dir)/\(app)/Contents/MacOS/Key Proxy"], ["KeepAlive": true, "ProcessType": "Interactive"]),
                     to: "\(agents)/\(appLabel).plist", mode: 0o644)
@@ -135,10 +148,7 @@ func install() throws {
 private func stopCatching(_ store: Store) -> Bool {
     for host in (try? FileManager.default.contentsOfDirectory(atPath: store.resolvers)) ?? [] { store.unredirect(host) }
     store.flushNames()
-    let folder = "\(store.dir)/\(Place.certificates)"
-    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix("-ca.pem") {
-        if let print = store.fingerprint(of: String(name.dropLast("-ca.pem".count))) { removeFromKeychain(print) }
-    }
+    removeFromKeychain()
     return run("/usr/bin/security", "find-certificate", "-c", "Key Proxy ", "/Library/Keychains/System.keychain").code == 0
         || run("/usr/bin/security", "dump-trust-settings", "-d").text.contains("Key Proxy ")
 }
@@ -162,6 +172,8 @@ func uninstall() throws {
     if inKeychain {
         print("macOS may still list certificates named “Key Proxy …” in Keychain Access. Their keys are destroyed, so they can sign nothing; you may delete them there.")
     }
+    print("If your shell settings have lines with NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, REQUESTS_CA_BUNDLE or CURL_CA_BUNDLE "
+        + "pointing into \(Place.dir), remove them: the files are gone, and a program pointed at a missing one trusts nothing.")
     // Last, because macOS may ask the owner in its own window, and that may take any time or end with a no.
     guard accountIDs() != nil else { return }
     print("An empty service account, \(account), is left. If macOS asks whether Terminal may administer the computer, that is its removal. You may refuse.")

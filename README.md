@@ -132,7 +132,7 @@ Any other tool built on an OpenAI or Anthropic library takes the same two things
 
 Some programs let you type a key but not an address. For such a program, open **Interception** in the window and turn on "Catch for every program on this Mac" for a service. It asks for your password. From then on any program on this Mac that calls, say, `https://api.tavily.com/...` reaches Key Proxy instead, under the same rules as at the local address: the same open paths, the same switch and time limit, the same History. The program's own key is replaced, so type any word there.
 
-It works like this: the name of that one host leads to this Mac (a file in `/etc/resolver` and a small name service of Key Proxy), Key Proxy answers on port 443 of this Mac, and it shows a certificate from an authority made for that host alone, which can vouch for no other name. A service can be caught if it has a key, is not a model on this Mac, has no port in its address, and no other service already catches that host.
+It works like this: the name of that one host leads to this Mac (a file in `/etc/resolver` and a small name service of Key Proxy), Key Proxy answers on port 443 of this Mac, and it shows a certificate from an authority made for that host alone. That authority can vouch for the name and its subdomains, for no other name and no IP address. Questions about subdomains go on to your usual name server, so they work as before. A service can be caught if it has a key, is not a model on this Mac, has no port in its address, and no other service already catches that host.
 
 **Trust the certificate once.** Press **Trust…** on the Interception page; macOS asks in its own window. Apps that use macOS's own checks need nothing more. Programs on Node or Python keep certificate lists of their own; put these lines where they are started, for example in your shell profile:
 
@@ -148,9 +148,13 @@ Know before you turn it on:
 - **Catching `api.anthropic.com` stops Claude Code signed in with a subscription.** Its requests would carry the key instead and be charged to it.
 - **The service's website at that address stops working in browsers.** Web pages are refused there too, or any page you open could use your key.
 - **Every program on this Mac** uses the key while the service is on, also those that had a key of their own.
-- If another program already listens on port 443, or already has a file for the host in `/etc/resolver`, Key Proxy says so and leaves it alone.
+- **All ports of the name lead to this Mac, and only https is served.** Plain http on port 80 is refused. Anything else under that name, such as SSH on a caught host, no longer reaches the service.
+- **Not every program is caught.** One with its own name lookup (DNS over HTTPS in a browser) or going through a web proxy still reaches the service directly.
+- **A key a program puts elsewhere still goes.** Key Proxy replaces the key in the service's header; one a program writes into the body (Tavily's `api_key`) or into another header of a search service is sent as it is.
+- If another program already listens on port 443 or 80, or already has a file for the host in `/etc/resolver`, Key Proxy says so and leaves it alone.
+- **Before going back to a version before 0.4.0, turn catching off.** An older version knows nothing of it, and the caught names would stop resolving.
 
-To turn it off, flip the switch on the same page. It needs no password: the name leads to the real service again, and the certificate and its keys are destroyed. If macOS still lists a trusted certificate "Key Proxy …" that serves nothing, the page offers to remove it.
+To turn it off, flip the switch on the same page. Key Proxy asks no password: the name leads to the real service again, and the keys of the certificates are destroyed. If you had trusted the certificate, macOS first asks in its own window to take that trust back; if you close it, catching stops all the same and the page offers to remove the certificate later.
 
 ## How it is made
 

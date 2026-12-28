@@ -6,7 +6,12 @@ final class Changes {
     let store: Store
     let caddy: Caddy
     private let lock = NSLock()    // one change at a time, or an agent could slip its own window over the owner's
-    init(_ store: Store) { self.store = store; caddy = Caddy(store: store) }
+    var obstacle: () -> String?    // why nothing can be caught now; tests put their own here
+    init(_ store: Store) {
+        let caddy = Caddy(store: store)
+        self.store = store; self.caddy = caddy
+        obstacle = { caddy.obstacle() }
+    }
 
     /// "Start Again": under the same lock, or it could restart Caddy in the middle of a change.
     func restart() -> Health {
@@ -74,6 +79,7 @@ final class Changes {
             if let problem = Rules.problem(catching: service, among: services) { throw Failure(problem) }
             if service.intercepts == true { throw Failure("\(service.host) is already caught.") }
             if store.isForeignResolver(service.host) { throw Failure("Another program already sets how this Mac finds \(service.host).") }
+            if let obstacle = obstacle() { throw Failure(obstacle) }    // before the password is asked
         }
         return change
     }

@@ -3,6 +3,8 @@ import Shared
 
 /// Where the launcher hands Caddy the two sockets of port 443. Its presence tells that a configuration catches hosts.
 let caughtBind = "bind fd/3 fd/4"
+/// And the two of port 80, or a program that has no such right could listen there under a caught name.
+private let plainBind = "bind fd/5 fd/6"
 
 /// The whole configuration of Caddy. `services` are the added ones; known services without a key answer "no key".
 func caddyfile(services: [Service], dir: String = Place.dir, address: String = Place.address) -> String {
@@ -64,7 +66,7 @@ func caddyfile(services: [Service], dir: String = Place.dir, address: String = P
     	log_append <path {path}    # "<": before the request is handled, so a broken stream has it too
     	log_append <method {method}
 
-    \(outsider(host: address))
+    \(outsider(hosts: [address]))
     	route {
     \(refuseOutsider(url: "http://\(address)"))
     	@_list vars {path} /
@@ -81,7 +83,7 @@ func caddyfile(services: [Service], dir: String = Place.dir, address: String = P
     }
 
     """
-    text += caught.map { site($0, dir: dir) }.joined()
+    text += caught.map { site($0, dir: dir) + plainSite($0) }.joined()
     let marker = #""revision":"REVISION""#    // with its quotes, which no name, address or path may contain
     return text.replacingOccurrences(of: marker, with: #""revision":""# + revision(of: text) + "\"")
 }
@@ -102,12 +104,12 @@ private func reply(_ status: Int, _ type: String, _ message: String, _ whatToDo:
 }
 
 /// Web pages are kept out: a browser sends Origin or Sec-Fetch-Site. TRACE would show the key.
-private func outsider(host: String) -> String {
+private func outsider(hosts: [String]) -> String {    // any one of them
     """
     	# Web pages are kept out: a browser sends Origin or Sec-Fetch-Site. TRACE would show the key.
     	@_outsider not {
     		method GET HEAD POST PUT PATCH DELETE
-    		header Host \(host)
+    \(hosts.map { "\t\theader Host \($0)\n" }.joined())\
     		header !Origin
     		header !Sec-Fetch-Site
     	}
@@ -155,12 +157,31 @@ private func site(_ s: Service, dir: String) -> String {
     	log_append <method {method}
     	log_append <intercepted true
 
-    \(outsider(host: s.host))
+    \(outsider(hosts: [s.host, "\(s.host):443"]))
     	route {
     \(refuseOutsider(url: url))
     \(block(s, dir: dir, caught: true))
     	}
     \(errors(dir: dir))
+    }
+
+    """
+}
+
+/// Plain http to a caught name: nothing is passed on, and no key is used.
+private func plainSite(_ s: Service) -> String {
+    """
+
+    http://\(s.host) {
+    	\(plainBind)
+    	log
+    	log_append <path {path}
+    	log_append <method {method}
+    	log_append <intercepted true
+    	route {
+    		log_append <service \(s.id)
+    \(reply(403, "use_https", "only https reaches \(s.host) through Key Proxy.", "Send the request to https://\(s.host)."))
+    	}
     }
 
     """

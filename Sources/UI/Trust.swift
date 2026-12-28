@@ -51,6 +51,18 @@ enum Trust {
         return problem(SecTrustSettingsSetTrustSettings(authority, .admin, settings as CFDictionary))
     }
 
+    /// Whether the owner has given this host's authority trust, which can then be taken back.
+    static func isSet(_ host: String, dir: String) -> Bool {
+        var settings: CFArray?
+        guard let authority = path(host, dir, "-ca.pem").flatMap(certificate(of:)) else { return false }
+        return SecTrustSettingsCopyTrustSettings(authority, .admin, &settings) == errSecSuccess
+    }
+
+    static func take(back host: String, dir: String) -> String? {
+        guard let authority = path(host, dir, "-ca.pem").flatMap(certificate(of:)) else { return nil }
+        return problem(SecTrustSettingsRemoveTrustSettings(authority, .admin))
+    }
+
     /// Trusted certificates of ours that serve no caught host any more.
     static func leftovers(caught: [String], dir: String) -> [Leftover] {
         var found: CFArray?

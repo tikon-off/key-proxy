@@ -79,6 +79,7 @@ public struct Refusal: Equatable {
             case "path_not_allowed": (why, whatToDo) = (String(localized: "This path of the service is not open."), String(localized: "The agent needs another path."))
             case "caller_not_allowed": (why, whatToDo) = (String(localized: "A web page asked, not an agent."), String(localized: "Nothing to do."))
             case "unknown_service": (why, whatToDo) = (String(localized: "There is no such service here."), String(localized: "Add it if the agent needs it."))
+            case "use_https": (why, whatToDo) = (String(localized: "Only https reaches this address through Key Proxy."), String(localized: "The agent must use https."))
             case "local_not_running": (why, whatToDo) = (String(localized: "The model's app does not answer."), String(localized: "Start it and its server."))
             case "timeout": (why, whatToDo) = (String(localized: "The service did not answer in time."), String(localized: "Try later."))
             default: (why, whatToDo) = (String(localized: "The service cannot be reached."), String(localized: "Check the internet connection."))

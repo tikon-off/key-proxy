@@ -369,8 +369,20 @@ part_intercept() {
     install_package | tail -1
     client_instead_of_window
     add_tavily int-add
+    echo "== another program has port 443 on every address"
+    python3 -m http.server 443 --bind 0.0.0.0 >/dev/null 2>&1 & local wild=$!; sleep 2
+    has "catching is refused by the program's name, before the password" "$("$APP" intercept tavily)" "Port 443 is taken by the program"
+    fails "and the name is not taken" test -e /etc/resolver/api.tavily.com
+    kill $wild; sleep 2
+    echo "== catch"
     has "catch it" "$(asked int-on $PASSWORD intercept tavily)" done
     has "this Mac finds the name here" "$(found)" 127.0.0.1
+    has "its certificate is in the System keychain" "$(security find-certificate -c "Key Proxy api.tavily.com" /Library/Keychains/System.keychain)" "Key Proxy api.tavily.com"
+    has "plain http is refused by name" "$(curl -q -s --noproxy '*' --max-time 10 -w ' %{http_code}' http://api.tavily.com/search)" use_https
+    has "a port given with the name is fine" "$(caught /crawl -H 'Host: api.tavily.com:443')" path_not_allowed
+    has "the name service knows the host" "$(dig @127.0.0.1 -p 5354 +short A api.tavily.com)" 127.0.0.1
+    has "and asks further for other names" "$(dig @127.0.0.1 -p 5354 +time=5 A www.apple.com)" "status: NOERROR"
+    hasnt "a subdomain is not this Mac" "$(dig @127.0.0.1 -p 5354 +short A www.api.tavily.com)" 127.0.0.1
     local said; said=$(caught /search -H 'Authorization: Bearer the-programs-own' -H 'Content-Type: application/json' -d '{"query":"x"}'); echo "$said"
     has "the real Tavily refuses our made-up key" "$said" " 401"
     has "in its own words" "$(echo "$said" | tr A-Z a-z)" "api key"
@@ -426,8 +438,8 @@ except Exception as e: print(e)' 2>&1)" "401"
     for file in /etc/resolver/api.tavily.com $D/authority/api.tavily.com.key $D/private/tls-api.tavily.com.key $D/certificates/api.tavily.com.pem $D/certificates/api.tavily.com-ca.pem; do
         fails "$file is gone" sudo test -e $file
     done
-    fails "its certificate left the keychain" security find-certificate -c "Key Proxy api.tavily.com" /Library/Keychains/System.keychain
-    has "nothing of ours on 443" "[$(sudo lsof -nP -a -iTCP:443 -sTCP:LISTEN)]" "[]"
+    has "the certificate stays, so that trust in it can be found" "$(security find-certificate -c "Key Proxy api.tavily.com" /Library/Keychains/System.keychain)" "Key Proxy api.tavily.com"
+    has "nothing of ours on 443 and 80" "[$(sudo lsof -nP -a -iTCP:443 -iTCP:80 -sTCP:LISTEN)]" "[]"
     has "8091 goes on" "$(get /tavily/crawl)" path_not_allowed
     echo "== delete of a caught service"
     has "catch again" "$(asked int-again $PASSWORD intercept tavily)" done
@@ -442,6 +454,8 @@ except Exception as e: print(e)' 2>&1)" "401"
     fails "no resolver file of ours is left" grep -qs "^# Key Proxy" /etc/resolver/*
     fails "no name service is left" test -e /Library/LaunchDaemons/local.key-proxy.dns.plist
     hasnt "the name is real" "$(found)" 127.0.0.1
+    fails "no certificate of ours is left in the keychain" security find-certificate -c "Key Proxy " /Library/Keychains/System.keychain
+    has "removal says what to take out of the shell settings" "$(cat /tmp/removal)" SSL_CERT_FILE
 }
 
 swiftc tests/keys.swift -o /tmp/keys

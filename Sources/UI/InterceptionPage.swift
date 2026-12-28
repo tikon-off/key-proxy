@@ -32,8 +32,12 @@ struct InterceptionPage: View {
     /// What keeps catching from working, if anything does.
     @ViewBuilder private var status: some View {
         let health = model.health, catching = !model.services.caught.isEmpty
-        if let other = health.portTaken { trouble("Port 443 is taken by “\(other)”: quit it, then press Start Again.", restarts: catching) }
-        else if catching && health.catching == false { trouble("Key Proxy does not listen on port 443.", restarts: true) }
+        let deaf = catching && health.catching == false
+        if let other = health.portTaken, let port = health.takenPort {
+            if deaf { trouble("Port \(port) is taken by “\(other)”: quit it, then press Start Again.", restarts: true) }
+            else if catching { trouble("Port \(port) is also used by “\(other)”: it gets no calls made to 127.0.0.1 or ::1.", restarts: false) }
+            else { trouble("Port \(port) is used by “\(other)”: quit it to catch a host.", restarts: false) }
+        } else if deaf { trouble("Key Proxy does not listen on ports 443 and 80.", restarts: true) }
         if health.dns == false { trouble("The name service of Key Proxy is not running.", restarts: false) }
     }
 

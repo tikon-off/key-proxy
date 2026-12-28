@@ -1,8 +1,8 @@
 import Foundation
 import Shared
 
-/// What launchd runs as local.key-proxy. Port 443 of this Mac is root's to open, so it is opened here and
-/// handed to Caddy as its files 3 and 4; then this process becomes Caddy under Caddy's own account.
+/// What launchd runs as local.key-proxy. Ports 443 and 80 of this Mac's own address are root's to open, so they are
+/// opened here and handed to Caddy as its files 3 to 6; then this process becomes Caddy under Caddy's own account.
 func serve() -> Never {
     guard let ids = accountIDs() else { die("there is no account \(account)") }
     let store = Store(owner: ids), services = (try? store.services()) ?? []
@@ -13,7 +13,8 @@ func serve() -> Never {
     let catching = !services.caught.isEmpty || config.contains(caughtBind)
     if catching {
         // With the port taken Caddy still starts, on ports nobody calls, and 8091 keeps working.
-        guard let sockets = listeners(port: 443) ?? listeners(port: 0) else { die("could not open a socket") }
+        let sockets = [UInt16(443), 80].flatMap { listeners(port: $0) ?? listeners(port: 0) ?? [] }
+        if sockets.count != 4 { die("could not open a socket") }
         hand(sockets)
     } else {
         closeFrom(3)

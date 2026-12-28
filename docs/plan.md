@@ -112,6 +112,7 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **Catch for every program.** A service can be caught: its name leads to this Mac, a certificate of an authority limited to that one name serves it, and its rules and key apply as at the local address. A page “Interception” lists what is caught, whether macOS trusts the certificate, and what Node and Python need.
 - **Caddy starts through the helper,** which opens port 443 as root, hands the sockets over and becomes `_keyproxy`. A third service, under `nobody`, answers for the caught names.
 - **Turning it off needs no password:** it only takes away. Trust is given by the owner in macOS's own window; a root service cannot ask for it.
+- **After an attack of a separate agent:** port 80 is held too and refuses; subdomains are asked further instead of denied; launchd holds the name service's port; catching is refused while another program has 443 or 80; the authority excludes every IP address; trust is taken back by the window before the certificate is forgotten.
 - **A new key of a caught host** is checked at the address the name servers give, or the check would reach Key Proxy and its old key.
 - **Also:** “Start Again” no longer runs in the middle of a change; the log is readable by administrators only; a key file that cannot be removed is reported.
 

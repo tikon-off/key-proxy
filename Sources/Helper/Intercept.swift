@@ -48,8 +48,17 @@ extension Store {
 /// lists and finds only the certificates it has.
 func addToKeychain(_ path: String) { run("/usr/bin/security", "add-certificates", "-k", systemKeychain, path) }
 
-/// May fail; with its key destroyed a certificate left there can sign nothing.
-func removeFromKeychain(_ fingerprint: String) { run("/usr/bin/security", "delete-certificate", "-Z", fingerprint, systemKeychain) }
+/// For removal of the program: every authority of ours, also those of hosts caught no more. May fail; with their
+/// keys destroyed, those left there can sign nothing.
+func removeFromKeychain() {
+    for print in fingerprints(in: run("/usr/bin/security", "find-certificate", "-a", "-c", "Key Proxy ", "-Z", systemKeychain).text) {
+        run("/usr/bin/security", "delete-certificate", "-Z", print, systemKeychain)
+    }
+}
+
+func fingerprints(in found: String) -> [String] {
+    found.split(separator: "\n").filter { $0.hasPrefix("SHA-1 hash: ") }.map { String($0.dropFirst("SHA-1 hash: ".count)) }
+}
 
 extension Changes {
     /// In this order, so that names point here only once we answer. A failure takes back what was made.
@@ -64,6 +73,9 @@ extension Changes {
             try store.save(new)
             try store.writeCaught(new)
             try caddy.apply(new)
+            if !caddy.holdsPorts() {    // the launcher goes on without them, so the names must not come here
+                throw Failure(caddy.obstacle() ?? "Key Proxy could not open ports 443 and 80. Press Start Again, then try again.")
+            }
             try store.redirect(host)
             store.flushNames()
         } catch {
@@ -92,10 +104,10 @@ extension Changes {
         try store.writeCaught(new)
         try store.save(new)
         try caddy.apply(new)
-        let print = store.fingerprint(of: host)
+        // The certificate stays in the keychain: macOS lists trust only for certificates it has, and the window
+        // may still have to take it back.
         store.dropCertificates(for: host)
         try store.writeBundles(new)
-        if let print { removeFromKeychain(print) }
         return new
     }
 }

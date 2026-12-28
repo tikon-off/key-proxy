@@ -161,11 +161,18 @@ public final class Model {
 
     public func stopIntercepting(_ id: String) async {
         guard let helper, !busy else { return }
+        // Trust is taken back first, while the certificate is still where it was. If the owner closes macOS's
+        // dialog, catching stops all the same, and the page lists the certificate with "Remove".
+        var kept: String?
+        let dir = dir
+        if let host = service(id)?.host, Trust.isSet(host, dir: dir) {
+            kept = await whileMacOSAsks { await Task.detached { Trust.take(back: host, dir: dir) }.value }
+        }
         busy = true; error = nil
         let done = await helper.stopIntercepting(id)
         busy = false
         refresh()
-        error = done ? nil : String(localized: "Could not stop catching it. Try again.")
+        error = done ? kept : String(localized: "Could not stop catching it. Try again.")
         await checkHealth()
     }
 
