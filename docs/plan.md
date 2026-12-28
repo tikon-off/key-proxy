@@ -107,3 +107,8 @@ Key files and added services stay, switched on until switched off, as now. The l
 ## Version 0.3.3
 - **Copy an address with one click.** Each address on a service's page has a button that copies it, to paste into an agent's or an app's settings.
 - **Install with a short command.** Each release carries install.sh; the README gives one command that runs the latest one.
+
+## Next
+- **0.4.0, interception.** A service can be caught for every program on this Mac: its name answers with this Mac, a certificate valid for that name only serves it, and the key is put in as usual. One page beside History lists what is caught, whether macOS trusts the certificates, and what Node and Python need.
+- **A word per agent.** Each agent gets its own word instead of a key: History shows which agent asked, and a service can be on for one agent and not the others.
+- **Prompt injection.** Everything an agent reads from a search service, and everything it sends to a model, passes here. First a study: which checks exist that run on this Mac without sending text anywhere, how often they are wrong, and what they cost in time; and whether checking what leaves (a key or a file in a search query) does more good than guessing what came in. Caddy cannot read bodies on its own, so a check means a new part in the path of requests.
