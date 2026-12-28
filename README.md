@@ -17,7 +17,7 @@ With Key Proxy:
 - **Only what an agent needs is open.** For a known service that is asking the model or searching, not managing keys or billing. A service can be switched on for 15 minutes or an hour, and switches off by itself.
 - **You see what agents did.** The window lists every request and says who refused one and what to do about it.
 
-It works with Anthropic, OpenAI, Gemini, DeepSeek, Kimi, Mistral, OpenRouter, models on this Mac (Ollama, LM Studio), search services (Tavily, Firecrawl, Brave, Exa), GitHub, and any other service with a key in a header. Claude Code needs only `ANTHROPIC_BASE_URL`.
+It works with Anthropic, OpenAI, Gemini, DeepSeek, Kimi, Mistral, OpenRouter, models on this Mac (Ollama, LM Studio), search services (Tavily, Firecrawl, Brave, Exa), GitHub, and any other service with a key in a header. Claude Code, Codex and opencode need only its address; see [Start an agent](#start-an-agent).
 
 How it compares:
 
@@ -81,7 +81,7 @@ The window offers these services, each with the address and the open paths from 
 
 The window fills in what the vendor documents, and you can correct any of it. If you change the address of a known company, both the window and the password window say that the key will go to an unusual place. To add a second key of a company, give it another name; the local address follows from the name.
 
-Claude Code can work through the services that speak Anthropic's format: set `ANTHROPIC_BASE_URL` to the second address on the service's page and `ANTHROPIC_AUTH_TOKEN` to any word. Gemini is open in OpenAI's format only. A Kimi key works only at the address it was made for, so there are four entries: the API and the Kimi Code subscription, each international and Chinese.
+Gemini is open in OpenAI's format only. A Kimi key works only at the address it was made for, so there are four entries: the API and the Kimi Code subscription, each international and Chinese.
 
 A refusal by Key Proxy itself says so and says what to do:
 
@@ -90,6 +90,40 @@ A refusal by Key Proxy itself says so and says what to do:
 ```
 
 The types are `no_key`, `switched_off`, `path_not_allowed`, `caller_not_allowed`, `unknown_service`, `unreachable`, `local_not_running` and `timeout`. Any other answer comes from the service, unchanged.
+
+### Start an agent
+
+Each agent needs the local address and some word in place of the key. Key Proxy puts the real key in.
+
+Claude Code:
+
+```sh
+ANTHROPIC_BASE_URL=http://127.0.0.1:8091/anthropic ANTHROPIC_AUTH_TOKEN=none claude
+```
+
+Claude Code also works through the other services that speak Anthropic's format, such as DeepSeek and Kimi: use the address the service's page shows "for Claude Code".
+
+Codex reads the address only from its settings, not from `OPENAI_BASE_URL`. Add this line to `~/.codex/config.toml`:
+
+```toml
+openai_base_url = "http://127.0.0.1:8091/openai/v1"
+```
+
+then start it with `OPENAI_API_KEY=none codex`.
+
+opencode: put this in `opencode.json` in the project, or in `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "anthropic": { "options": { "baseURL": "http://127.0.0.1:8091/anthropic/v1", "apiKey": "none" } },
+    "openai": { "options": { "baseURL": "http://127.0.0.1:8091/openai/v1", "apiKey": "none" } }
+  }
+}
+```
+
+Any other tool built on an OpenAI or Anthropic library takes the same two things: the address and any word as the key.
 
 ## How it is made
 
