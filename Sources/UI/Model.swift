@@ -21,6 +21,7 @@ public final class Model {
     public var byKeyboard = false        // the owner last moved with Tab or an arrow, not with the mouse: only then frames are drawn
     public var error: String?
     public var seen = Date()             // refusals up to here have been shown
+    public var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String    // none outside the app
 
     private let helper: HelperClient?
     private let dir: String

@@ -100,3 +100,6 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **Switching on warns as adding does:** about an unusual address and about a key that opens everything.
 - **Removal says what it could not remove** instead of reporting success.
 - Found by the first outside review (another model) and by an attack of a separate agent.
+
+## Version 0.3.2
+- **The window shows its version** under the line that says whether Key Proxy is running.

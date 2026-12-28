@@ -29,6 +29,7 @@ func at(_ h: Int, _ m: Int) -> Date { zone.date(bySettingHour: h, minute: m, sec
 @MainActor func sample() -> Model {
     let model = Model(dir: "/nowhere", helper: nil)
     model.now = now
+    model.version = (try? String(contentsOfFile: "package/version", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     model.services = [("anthropic", "x7Qa"), ("tavily", "m2Lp"), ("firecrawl", "9dRt"), ("github", "Kw41")].map { id, last in
         var s = known(id)!; s.last4 = last; s.added = now; return s
     }

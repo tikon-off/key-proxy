@@ -65,7 +65,8 @@ private struct Sidebar: View {
                 Circle().fill(model.health.running ? Color.green : .redInk).frame(width: 9, height: 9)
                 Text(model.health.running ? "Key Proxy is running" : unsure ? "Key Proxy cannot check itself" : "Key Proxy is not running")
                     .text(13, .regular, model.health.running ? .faint : .redInk)
-            }.padding(.leading, 20).padding(.bottom, 18)
+            }.padding(.leading, 20).padding(.bottom, model.version == nil ? 18 : 6)
+            if let version = model.version { Text("Version \(version)").text(11, .regular, .faint).padding(.leading, 38).padding(.bottom, 16) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
