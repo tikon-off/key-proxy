@@ -120,11 +120,43 @@ private let renamed = ["kimi-api-kitay": "kimi-api-china", "kimi-code-kitay": "k
 
 public func known(_ id: String) -> Service? { catalog.first { $0.id == (renamed[id] ?? id) } }
 
+/// One program that was given a word of its own to send where a key goes, as it stands in agents.json.
+/// The word says who asked. It is no secret and no proof: any program on this Mac can read it and use it.
+public struct Agent: Codable, Equatable, Identifiable, Sendable {
+    public var word: String
+    public var program: String     // shown beside the word, nothing else
+    public var closed: [String]    // services with a key that it may not use
+    public var id: String { word }
+    public init(word: String, program: String, closed: [String] = []) {
+        self.word = word; self.program = program; self.closed = closed
+    }
+}
+
+/// The programs "Add Agent" knows the launch lines of; any other is typed.
+public let programs = ["Claude Code", "Codex", "opencode", "Cursor"]
+
+/// New words: New Zealand birds by their Maori names, written without macrons.
+public let birds = """
+    kea tui kiwi weka ruru moa huia hihi kahu whio titi kaka toroa hoiho mohua torea kuaka kawau tieke poaka pukeko takahe kereru \
+    kokako kotuku matuku korora tawaki pateke kotare karoro tauhou pipipi kakapo parera papango koekoea miromiro riroriro korimako \
+    karearea kakariki pihoihoi toutouwai popokotea tarapunga piwakawaka titipounamu putangitangi kaki
+    """.split(separator: " ").map(String.init)
+
+/// What the owner does to agents. None of it asks for the password: an unknown program passes as "unnamed" with
+/// everything a service allows, so no setting of an agent can grant more than a program has without one.
+public enum AgentChange: Codable, Sendable {
+    case add(program: String)    // the helper picks the word
+    case rename(String, to: String)
+    case delete(String)
+    case allow(String, service: String, Bool)    // false closes the service for the agent
+}
+
 public enum Place {
     public static let dir = "/Library/KeyProxy"
     public static let address = "127.0.0.1:8091"
     public static let helper = "local.key-proxy.helper"   // the name of its system channel
     public static let services = "services.json"
+    public static let agents = "agents.json"
     public static let on = "on"                           // on/<id>: when the service switches off, in Unix time
     public static let log = "log/key-proxy.log"
     public static let authority = "authority"             // keys of our certificate authorities, one per caught host
@@ -164,11 +196,12 @@ public enum Change: Codable, Sendable {
 }
 
 public struct Answer: Codable, Sendable {
+    public var word: String?        // of the agent that was added or renamed
     public var error: String?       // nothing was changed, and why
     public var checked: Bool        // the service itself accepted the new key
     public var cancelled: Bool      // the owner closed the password window
-    public init(error: String? = nil, checked: Bool = false, cancelled: Bool = false) {
-        self.error = error; self.checked = checked; self.cancelled = cancelled
+    public init(error: String? = nil, checked: Bool = false, cancelled: Bool = false, word: String? = nil) {
+        self.error = error; self.checked = checked; self.cancelled = cancelled; self.word = word
     }
 }
 
@@ -193,6 +226,8 @@ public struct Health: Codable, Equatable, Sendable {
     func change(_ change: Data, authorization: Data, reply: @escaping (Data) -> Void)
     func switchOff(_ id: String, reply: @escaping (Bool) -> Void)
     func stopIntercepting(_ id: String, reply: @escaping (Bool) -> Void)    // no password: it only takes away
+    /// `change` is an AgentChange and the answer an Answer, both JSON. No password, see AgentChange.
+    func agent(_ change: Data, reply: @escaping (Data) -> Void)
     func health(reply: @escaping (Data) -> Void)
     func restart(reply: @escaping (Data) -> Void)
 }

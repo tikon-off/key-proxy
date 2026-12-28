@@ -19,6 +19,11 @@ final class Helper: NSObject, NSXPCListenerDelegate, HelperProtocol {
     }
     func switchOff(_ id: String, reply: @escaping (Bool) -> Void) { reply(changes.switchOff(id)) }
     func stopIntercepting(_ id: String, reply: @escaping (Bool) -> Void) { reply(changes.stopIntercepting(id)) }
+    func agent(_ change: Data, reply: @escaping (Data) -> Void) {
+        let answer = (try? JSONDecoder().decode(AgentChange.self, from: change))
+            .map { changes.agent($0) } ?? Answer(error: "Malformed request.")
+        reply(try! JSONEncoder().encode(answer))
+    }
     func health(reply: @escaping (Data) -> Void) { reply(try! JSONEncoder().encode(changes.caddy.fullHealth())) }
     func restart(reply: @escaping (Data) -> Void) { reply(try! JSONEncoder().encode(changes.restart())) }
 }

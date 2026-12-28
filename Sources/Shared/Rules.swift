@@ -99,6 +99,35 @@ public enum Rules {
         return wrong ? String(localized: "This looks like a key of another service.") : nil
     }
 
+    /// A word goes into Caddy's configuration as it is, so nothing but small Latin letters, digits and hyphens.
+    public static func isWord(_ word: String) -> Bool {
+        fits(word, "[a-z0-9-]{2,32}") && word != "none" && word != "unnamed" && !word.hasPrefix("sk-")
+    }
+
+    /// Why an agent cannot have this word, or nil. `agents`: all the others.
+    public static func problem(withWord word: String, among agents: [Agent]) -> String? {
+        if !isWord(word) {
+            return String(localized: "Word: 2 to 32 small Latin letters, digits and hyphens; not “none” or “unnamed”, and not like a key (sk-).")
+        }
+        if agents.contains(where: { $0.word == word }) { return String(localized: "Another agent has this word.") }
+        return nil
+    }
+
+    public static func problem(withProgram program: String) -> String? {
+        fits(program, "[!-~]([ -~]{0,28}[!-~])?") ? nil : String(localized: "Program: up to 30 Latin letters, digits, spaces and signs.")
+    }
+
+    /// A random bird that no agent has; when all are taken, one with "-2", then "-3".
+    public static func newWord(among agents: [Agent]) -> String {
+        let used = Set(agents.map(\.word))
+        var round = 1
+        while true {
+            let free = birds.map { round == 1 ? $0 : "\($0)-\(round)" }.filter { !used.contains($0) }
+            if let word = free.randomElement() { return word }
+            round += 1
+        }
+    }
+
     /// A short key would be half shown by its last four characters.
     public static func last4(of key: String) -> String { key.count >= 12 ? String(key.suffix(4)) : "" }
 

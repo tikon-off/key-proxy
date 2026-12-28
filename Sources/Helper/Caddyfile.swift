@@ -7,7 +7,12 @@ let caughtBind = "bind fd/3 fd/4"
 private let plainBind = "bind fd/5 fd/6"
 
 /// The whole configuration of Caddy. `services` are the added ones; known services without a key answer "no key".
-func caddyfile(services: [Service], dir: String = Place.dir, address: String = Place.address) -> String {
+func caddyfile(services: [Service], agents: [Agent] = [], dir: String = Place.dir, address: String = Place.address) -> String {
+    // Checked once more here: whatever stands in the list, only a plain word gets into the text.
+    let agents = agents.filter { Rules.isWord($0.word) }
+    func shut(_ s: Service) -> [String] {    // only for added services: one that was deleted is nobody's to close
+        services.contains { $0.id == s.id } ? agents.filter { $0.closed.contains(s.id) }.map(\.word) : []
+    }
     let all = services + catalog.filter { known in !services.contains { $0.id == known.id } }
     let list = all.map { "\"\($0.id)\":\($0.isReady)" }.joined(separator: ",")
     let port = address.split(separator: ":")
@@ -60,6 +65,8 @@ func caddyfile(services: [Service], dir: String = Place.dir, address: String = P
     	}
     }
 
+    \(who(agents.map(\.word)))
+
     http://:\(port[1]) {
     	bind \(port[0])
     	log
@@ -69,11 +76,12 @@ func caddyfile(services: [Service], dir: String = Place.dir, address: String = P
     \(outsider(hosts: [address]))
     	route {
     \(refuseOutsider(url: "http://\(address)"))
+    	import who
     	@_list vars {path} /
     	handle @_list {
     		respond `{"from":"key-proxy","revision":"REVISION","services":{\(list)}}` 200
     	}
-    \(all.map { block($0, dir: dir) }.joined(separator: "\n"))
+    \(all.map { block($0, dir: dir, shut: shut($0)) }.joined(separator: "\n"))
     	handle {
     \(reply(404, "unknown_service", "there is no such service here.",
             "The address is http://\(address)/<service>/<path>. GET http://\(address)/ lists the services."))
@@ -83,9 +91,29 @@ func caddyfile(services: [Service], dir: String = Place.dir, address: String = P
     }
 
     """
-    text += caught.map { site($0, dir: dir) + plainSite($0) }.joined()
+    text += caught.map { site($0, dir: dir, shut: shut($0)) + plainSite($0) }.joined()
     let marker = #""revision":"REVISION""#    // with its quotes, which no name, address or path may contain
     return text.replacingOccurrences(of: marker, with: #""revision":""# + revision(of: text) + "\"")
+}
+
+/// Names the agent by the word it sends where a key goes, for the log and for what is closed to it. Only a word
+/// of the list is ever taken from a header, so no header value reaches the log: it may be somebody's real key.
+/// The word after Bearer wins over one in another header. Underscores: no service can have such a name, and
+/// log_append reads a variable of the name it is given.
+private func who(_ words: [String]) -> String {
+    let any = "(\(words.joined(separator: "|")))"
+    let places = [("kp_token", "X-Subscription-Token", "^\(any)$"), ("kp_key", "X-Api-Key", "^\(any)$"),
+                  ("kp_bearer", "Authorization", "^(?i:bearer)\\s+\(any)$")]
+    let matchers = words.isEmpty ? "" : places.map { name, header, pattern in
+        "\t@\(name) header_regexp \(name) \(header) \(pattern)\n\tvars @\(name) kp_agent {re.\(name).1}\n"
+    }.joined()
+    return """
+    (who) {
+    	vars kp_agent unnamed
+    \(matchers)\
+    	log_append <agent {vars.kp_agent}
+    }
+    """
 }
 
 /// The running Caddy names its revision at "/", so the helper sees when a new configuration is in force.
@@ -145,7 +173,7 @@ private func errors(dir: String) -> String {
 }
 
 /// The caught host of one service, as programs call it: the same rules, with the paths of the service itself.
-private func site(_ s: Service, dir: String) -> String {
+private func site(_ s: Service, dir: String, shut: [String]) -> String {
     let url = "https://\(s.host)"
     return """
 
@@ -160,8 +188,9 @@ private func site(_ s: Service, dir: String) -> String {
     \(outsider(hosts: [s.host, "\(s.host):443"]))
     	route {
     \(refuseOutsider(url: url))
+    	import who
     \(s.host == anthropicHost ? ownSignIn(s) : "")\
-    \(block(s, dir: dir, caught: true))
+    \(block(s, dir: dir, caught: true, shut: shut))
     	}
     \(errors(dir: dir))
     }
@@ -203,6 +232,7 @@ private func plainSite(_ s: Service) -> String {
     	log_append <method {method}
     	log_append <intercepted true
     	route {
+    		import who
     		log_append <service \(s.id)
     \(reply(403, "use_https", "only https reaches \(s.host) through Key Proxy.", "Send the request to https://\(s.host)."))
     	}
@@ -213,7 +243,7 @@ private func plainSite(_ s: Service) -> String {
 
 /// One service: its allowed paths go to its own address with its own key, the rest is refused.
 /// A program that calls a caught host asks for the service's own paths, so nothing stands before them.
-private func block(_ s: Service, dir: String, caught: Bool = false) -> String {
+private func block(_ s: Service, dir: String, caught: Bool = false, shut: [String]) -> String {
     let claude = s.id == "anthropic" && !caught    // also answers at the addresses from before there were several services
     let prefix = caught ? "" : "/\(s.id)"
     var match = "path \(prefix)/*"
@@ -222,6 +252,15 @@ private func block(_ s: Service, dir: String, caught: Bool = false) -> String {
         if claude { match += " " + s.paths.joined(separator: " ") }
     }
     var text = "\t@\(s.id) \(match)\n\thandle @\(s.id) {\n\t\tlog_append <service \(s.id)\n"
+    if !shut.isEmpty {    // first in the block: before the switch and the key
+        text += """
+        		@\(s.id)_closed vars {vars.kp_agent} \(shut.joined(separator: " "))
+        		handle @\(s.id)_closed {
+        \(reply(403, "closed_for_agent", "\(s.id) is closed for {vars.kp_agent}.", "Open it for {vars.kp_agent} on the Agents page of the Key Proxy app."))
+        		}
+
+        """
+    }
     if !s.isReady {
         text += reply(401, "no_key", s.isLocal ? "\(s.id) has not been added." : "no key is set for \(s.id).", "The owner of this Mac adds it in the Key Proxy app.")
     } else {

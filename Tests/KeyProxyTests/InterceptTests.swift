@@ -18,12 +18,13 @@ private func tavily(caught: Bool) -> Service {
     return service
 }
 
-/// The text 0.3.3 wrote for these services, by its revision; only the mode of the log has changed since.
+/// The text written for these services, by its revision, so that no change of it goes unnoticed. Since 0.3.3
+/// only the mode of the log has changed and, in 0.5.0, the part that names the agent.
 @Test func withoutCatchingTheConfigurationIsAsBefore() {
     let services = [Service(id: "brave", title: "Brave", host: "api.search.brave.com", header: "X-Subscription-Token", paths: ["/res/v1/web/search"], last4: "4444"),
                     Service(id: "own", title: "Own", host: "api.example.com", last4: "3333")]
     let text = caddyfile(services: services, dir: "/Library/KeyProxy")
-    #expect(Caddy(store: Store()).revision(in: text) == "61738b303ec1f5e0")
+    #expect(Caddy(store: Store()).revision(in: text) == "2d7a616fd5c47a03")
     #expect(!text.contains("https://:") && !text.contains("servers") && !text.contains("fd/") && !text.contains("intercepted"))
     #expect(!caddyfile(services: [tavily(caught: false)]).contains("\nhttps://"))
 }
@@ -320,7 +321,7 @@ func caddyServesACaughtHost() async throws {
     let dir = try folder(), store = Store(dir: dir), config = "\(dir)/Caddyfile", host = "api.tavily.com"
     try store.makeCertificates(for: host)
     try store.setKey("SECRET-tavily", for: "tavily"); try store.setEnd(0, for: "tavily")
-    try caddyfile(services: [tavily(caught: true)], dir: dir, address: "127.0.0.1:18094").write(toFile: config, atomically: true, encoding: .utf8)
+    try caddyfile(services: [tavily(caught: true)], agents: [Agent(word: "kea", program: "x")], dir: dir, address: "127.0.0.1:18094").write(toFile: config, atomically: true, encoding: .utf8)
     let sockets = (0..<4).map { _ in socketOnSomePort() }, first = sockets[0], second = sockets[1], third = sockets[2]
     var actions: posix_spawn_file_actions_t?, child = pid_t()
     posix_spawn_file_actions_init(&actions)
@@ -349,9 +350,12 @@ func caddyServesACaughtHost() async throws {
     let plainHttp = runAll(["/usr/bin/curl", "-q", "-s", "--noproxy", "*", "--max-time", "5", "-H", "Authorization: Bearer OWN",
                             "--connect-to", "\(host):80:127.0.0.1:\(third.port)", "-w", " %{http_code}", "http://\(host)/search"]).text
     #expect(plainHttp.contains(#""type":"use_https","message":"key-proxy: only https reaches api.tavily.com through Key Proxy.""#) && plainHttp.hasSuffix(" 403"))
+    #expect(get("/search", ["-H", "Authorization: Bearer kea"]).text.contains("switched_off"))
     let log = try String(contentsOfFile: "\(dir)/\(Place.log)", encoding: .utf8)
     let events = log.split(separator: "\n").compactMap(Event.init(line:))
     #expect(events.contains { $0.caught && $0.refused == "switched_off" && $0.path == "/search" } && !log.contains("SECRET"))
+    #expect(events.contains { $0.caught && $0.agent == "kea" } && events.contains { $0.refused == "use_https" && $0.agent == "unnamed" })
+    #expect(!log.contains("Bearer") && !log.contains("OWN"))
     #expect(try FileManager.default.attributesOfItem(atPath: "\(dir)/\(Place.log)")[.posixPermissions] as? Int == 0o640)
 }
 

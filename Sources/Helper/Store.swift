@@ -24,6 +24,20 @@ struct Store {
         try write(coder.encode(services), to: servicesFile, mode: 0o644)
     }
 
+    var agentsFile: String { "\(dir)/\(Place.agents)" }
+
+    /// No file: no agent was added yet. A damaged one stops the change, or what is closed would open.
+    func agents() throws -> [Agent] {
+        guard FileManager.default.fileExists(atPath: agentsFile) else { return [] }
+        guard let data = FileManager.default.contents(atPath: agentsFile) else { throw Failure("could not read the list of agents") }
+        return try JSONDecoder().decode([Agent].self, from: data)
+    }
+
+    func save(_ agents: [Agent]) throws {
+        let coder = JSONEncoder(); coder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try write(coder.encode(agents), to: agentsFile, mode: 0o644)
+    }
+
     /// Always a new file, closed before the first byte is in it, then renamed over the old one: Caddy, which
     /// reads the file for each request, sees either the old text or the new, and no link is ever followed.
     func write(_ data: Data, to path: String, mode: mode_t, owner: (uid_t, gid_t)? = nil) throws {

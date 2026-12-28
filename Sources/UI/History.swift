@@ -1,7 +1,7 @@
 import Foundation
 import Shared
 
-/// One line of Caddy's log. There is no text of the request in it, no key, and no name of the agent.
+/// One line of Caddy's log. There is no text of the request in it and no key; the agent is named by its word.
 public struct Event: Identifiable, Equatable, Sendable {
     public var id: Int = 0
     public var time: Date
@@ -13,6 +13,7 @@ public struct Event: Identifiable, Equatable, Sendable {
     public var refused: String?     // key-proxy itself refused, and why
     public var caught: Bool         // it came to the service's own address, not to ours
     public var ownSignIn = false    // it carried a subscription's sign-in of its own, and went on without our key
+    public var agent: String?       // the word it sent, or "unnamed"; nil in lines written before there were words
 
     public init(time: Date, service: String?, method: String = "GET", path: String, status: Int = 200,
                 seconds: Double = 1, refused: String? = nil, caught: Bool = false) {
@@ -26,6 +27,7 @@ public struct Event: Identifiable, Equatable, Sendable {
         struct Present: Decodable { init(from decoder: Decoder) {} }    // the field is there, whatever it holds
         struct Line: Decodable {
             var ts: String, status: Int?, duration: Double?, service: String?, method: String?, path: String?, refused: String?
+            var agent: String?
             var intercepted: Present?, own_sign_in: Present?
         }
         guard let line = try? JSONDecoder().decode(Line.self, from: Data(line.utf8)), let status = line.status,
@@ -34,6 +36,14 @@ public struct Event: Identifiable, Equatable, Sendable {
         self.init(time: time, service: line.service, method: line.method ?? "", path: path, status: status,
                   seconds: line.duration ?? 0, refused: line.refused, caught: line.intercepted != nil)
         ownSignIn = line.own_sign_in != nil
+        agent = line.agent
+    }
+
+    /// The line under the service's name in the history; nil when there is nothing to say.
+    public var mark: String? {
+        let how = caught ? (ownSignIn ? "caught, own sign-in" : "caught") : nil
+        let all = [agent, how].compactMap { $0 }
+        return all.isEmpty ? nil : all.joined(separator: ", ")
     }
 
     private static let time: DateFormatter = {
@@ -77,6 +87,7 @@ public struct Refusal: Equatable {
             who = String(localized: "Refused by Key Proxy")
             switch refused {
             case "switched_off": (why, whatToDo, offersToOpen) = (String(localized: "\(title) is switched off."), String(localized: "Switch it on if the agent needs it."), true)
+            case "closed_for_agent": (why, whatToDo) = (String(localized: "\(title) is closed for \(event.agent ?? "this agent")."), String(localized: "Open it on the Agents page if the agent needs it."))
             case "no_key": (why, whatToDo) = (String(localized: "This service has no key."), String(localized: "Add a key if the agent needs it."))
             case "path_not_allowed": (why, whatToDo) = (String(localized: "This path of the service is not open."), String(localized: "The agent needs another path."))
             case "caller_not_allowed": (why, whatToDo) = (String(localized: "A web page asked, not an agent."), String(localized: "Nothing to do."))
