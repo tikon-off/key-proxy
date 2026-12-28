@@ -38,7 +38,7 @@ The cost is an installer that runs as administrator, and the limits listed next.
 - **Read the history**: which services were used, when, on which paths and with what result. A path can say something itself, such as the name of a repository. Keys, questions and answers are not in it.
 - **Switch services off, close the window, fill the history**, and answer in place of Key Proxy while its service is stopped.
 - **Go around Key Proxy to a model on this Mac.** Ollama and LM Studio answer every program. Switching such a service off here closes only this route, unless the program itself demands a key and only Key Proxy has it. Such a key goes to whatever program holds that port at the time, so an agent that takes the port while yours is stopped can get it.
-- **Change the source or the package before you install it.** Check the sum below, and take it from someone who has read the code.
+- **Change the source or the package before you install it.** Check the sum in install.sh, also on the release page, against one from someone who has read the code.
 
 System Integrity Protection must be on, as it is on every Mac unless somebody switched it off. With it, a debugger of the same account could not read a key from the window's memory; without it, it could.
 
@@ -46,19 +46,21 @@ The package has no paid Apple signature, so macOS cannot tell you who made it.
 
 ## Install
 
-Close your agents, then copy the command from the [latest release](https://github.com/tikon-off/key-proxy/releases/latest) and run it in Terminal. It has this form, with the release's version and SHA-256 filled in:
+Close your agents, then run this in Terminal. It asks for the password of this Mac.
 
 ```sh
-/usr/bin/curl -fsSL --proto =https https://github.com/tikon-off/key-proxy/releases/download/VERSION/KeyProxy.archive | /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && chmod 755 $D && cat > $D/a && echo "SUM  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install'; /usr/bin/sudo -k
+curl -fsSL https://github.com/tikon-off/key-proxy/releases/latest/download/install.sh | sh
 ```
 
-For a package you downloaded or built yourself, put its sum in place of `SUM` and give the file instead of the download:
+[install.sh](https://github.com/tikon-off/key-proxy/releases/latest/download/install.sh) is a short script made for each release; read it first if you like. It downloads the package into a new folder only root can write, checks it against the release's SHA-256 written in the script, and only then installs it. Nothing downloaded runs before that check, and with a wrong sum it stops. Nothing is deleted by it; the installer takes away the unpacked package, and any left by an earlier attempt.
+
+To install a package you downloaded or built yourself, give the file to the script. It installs the file only if its sum is that of the release:
 
 ```sh
-/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && chmod 755 $D && cat > $D/a && echo "SUM  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < ~/Downloads/KeyProxy.archive; /usr/bin/sudo -k
+sh install.sh ~/Downloads/KeyProxy.archive
 ```
 
-Either copies the package to a new folder only root can write, checks that copy, and installs from it; nothing downloaded runs before the check. Nothing is deleted by the command; the installer takes away the unpacked package, and any left by an earlier attempt. Packages before 0.3.1 need the command in their own README. With a wrong sum it stops. A key icon appears in the menu bar. The same command updates the program; keys, services and time limits stay. It also takes over the keys of the earlier `key-proxy` script.
+A key icon appears in the menu bar. The same command updates the program; keys, services and time limits stay. It also takes over the keys of the earlier `key-proxy` script. Packages before 0.3.1 need the command in their own README.
 
 Remove it, keys included. At the end macOS may ask whether Terminal may administer the computer: that removes the empty service account, and you may refuse.
 

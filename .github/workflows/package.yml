@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: package/build.sh | tee /dev/stderr | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - if: github.ref_type == 'tag'
-        run: package/notes.sh "$GITHUB_REF_NAME" out/KeyProxy.archive > notes.md && gh release create "$GITHUB_REF_NAME" out/KeyProxy.archive --verify-tag --notes-file notes.md
+        run: package/installer.sh "$GITHUB_REF_NAME" out/KeyProxy.archive > out/install.sh && package/notes.sh "$GITHUB_REF_NAME" out/KeyProxy.archive > notes.md && gh release create "$GITHUB_REF_NAME" out/KeyProxy.archive out/install.sh --verify-tag --notes-file notes.md
         env: {GH_TOKEN: '${{ github.token }}'}
       - if: github.ref_type != 'tag'
         run: swift build --product TestClient && tests/mac.sh
