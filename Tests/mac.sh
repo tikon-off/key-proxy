@@ -515,7 +515,7 @@ URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) {
     remove
 }
 
-for part in ${PARTS:-update move changes window intercept}; do
+for part in ${PARTS:-update move changes window intercept trust}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;
         move) [ -z "${1:-}" ] || part_move "$1" ;;    # the script this program grew out of
