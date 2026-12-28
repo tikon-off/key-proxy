@@ -88,7 +88,7 @@ private struct Sidebar: View {
 
     private func row(_ service: Service) -> some View {
         let chosen = model.page == .service(service.id) && model.health.running, on = model.isOn(service.id)
-        let state: String = !model.health.running ? "" : !on ? String(localized: "Off")
+        let state: String = model.health.unsure == true ? String(localized: "Unknown") : !model.health.running ? "" : !on ? String(localized: "Off")
             : model.minutesLeft(service.id).map { String(localized: "\($0) min left") } ?? String(localized: "On")
         return Button { model.page = .service(service.id) } label: {
             HStack(spacing: 10) {

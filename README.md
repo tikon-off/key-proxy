@@ -27,10 +27,10 @@ The package has no paid Apple signature, so macOS cannot tell you who made it.
 2. In Terminal, put the release's SHA-256 in place of `SUM` and run this one command:
 
 ```sh
-/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && cat > $D/a && echo "SUM  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < ~/Downloads/KeyProxy.archive; /usr/bin/sudo -k
+/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && chmod 755 $D && cat > $D/a && echo "SUM  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < ~/Downloads/KeyProxy.archive; /usr/bin/sudo -k
 ```
 
-It copies the package to a new folder only root can write, checks that copy, and installs from it. Nothing is deleted by the command; the installer takes away the unpacked package, and any left by an earlier attempt. With a wrong sum it stops. A key icon appears in the menu bar. The same command updates the program; keys, services and time limits stay. It also takes over the keys of the earlier `key-proxy` script.
+It copies the package to a new folder only root can write, checks that copy, and installs from it. Nothing is deleted by the command; the installer takes away the unpacked package, and any left by an earlier attempt. Packages before 0.3.1 need the command in their own README. With a wrong sum it stops. A key icon appears in the menu bar. The same command updates the program; keys, services and time limits stay. It also takes over the keys of the earlier `key-proxy` script.
 
 Remove it, keys included. At the end macOS may ask whether Terminal may administer the computer: that removes the empty service account, and you may refuse.
 

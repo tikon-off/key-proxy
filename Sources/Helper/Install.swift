@@ -131,7 +131,7 @@ func uninstall() throws {
     let left = ["\(agents)/\(appLabel).plist", "\(daemons)/\(helperLabel).plist", "\(daemons)/\(label).plist", Place.dir].filter { item in
         (try? FileManager.default.removeItem(atPath: item)) == nil && FileManager.default.fileExists(atPath: item)
     }
-    guard left.isEmpty else { throw Failure("could not remove \(left.joined(separator: ", ")). Run this command again.") }
+    guard left.isEmpty else { throw Failure("could not remove \(left.joined(separator: ", ")). Run this command again; if it is gone, install Key Proxy again and then remove it.") }
     print("The program and the keys are removed. The keys still work at the services: delete them there too.")
     // Last, because macOS may ask the owner in its own window, and that may take any time or end with a no.
     guard accountIDs() != nil else { return }

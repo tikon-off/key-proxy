@@ -39,10 +39,10 @@ services_here() {
 
 install_package() {    # the command from the README; with "old", the one of the versions before 0.3.1, whose helper wants it
     local archive=${1:-out/KeyProxy.archive} sum; sum=$(shasum -a 256 "$archive" | cut -d' ' -f1)
-    if [ "$2" = old ]; then
+    if [ "${2:-}" = old ]; then
         /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; D=/Library/KeyProxy/next; rm -rf $D; mkdir -p $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < "$archive" 2>&1
     else
-        /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < "$archive" 2>&1
+        /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && chmod 755 $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < "$archive" 2>&1
     fi
 }
 
@@ -170,7 +170,7 @@ api.weather.test /any/path own-old-key-W111"
     hasnt "no key in the configuration" "$(cat $D/Caddyfile $D/services.json)" old-key
     echo "== a changed package, then removal"
     local sum=0000
-    said=$(/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && echo RUN' < out/KeyProxy.archive 2>&1)
+    said=$(/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && chmod 755 $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && echo RUN' < out/KeyProxy.archive 2>&1)
     hasnt "a wrong sum stops the installation" "$said" RUN
     has "the installed helper does not install itself" "$(sudo $D/helper install 2>&1)" "as the README says"
     install_package | tail -1

@@ -85,7 +85,7 @@ public final class Model {
         show(await helper.health())
     }
     private func show(_ new: Health) {
-        if health.running && !new.running { stopped = Date() }
+        if health.running && !new.running && new.unsure != true { stopped = Date() }    // unsure is not a stop
         if new.running { stopped = nil }
         if new != health { health = new }
     }

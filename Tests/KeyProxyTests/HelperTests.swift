@@ -173,7 +173,7 @@ func caddyKeepsTheRules() async throws {
     #expect(verdict(200, vendor: "openai", local: false) == .accepted)
     #expect(verdict(401, vendor: "openai", local: false) == .refused && verdict(400, vendor: "gemini", local: false) == .refused)
     #expect(verdict(429, vendor: "openai", local: false) == .unknown)       // busy
-    #expect(verdict(404, vendor: "tavily", local: false) == .unknown)       // the free address has moved
+    #expect(verdict(404, vendor: "tavily", local: false) == .unknown && verdict(410, vendor: "tavily", local: false) == .unknown)    // moved
     #expect(verdict(404, vendor: "anthropic", local: false) == .accepted)   // a retired model
     #expect(verdict(400, vendor: "exa", local: false) == .accepted && verdict(402, vendor: "deepseek", local: false) == .accepted)
     #expect(verdict(500, vendor: "openai", local: false) == .unknown && verdict(0, vendor: "openai", local: false) == .unknown)

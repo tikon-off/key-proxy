@@ -49,12 +49,19 @@ public final class HelperClient: Sendable {
             : Health(running: false, reason: String(localized: "Its helper does not answer."))
     }
 
+    /// Any answer at all, within 3 seconds in total, even from a program that sends one byte at a time.
     private func addressAnswers() async -> Bool {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.connectionProxyDictionary = [:]
-        let session = URLSession(configuration: configuration)
+        configuration.timeoutIntervalForResource = 3
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         guard let url = URL(string: "http://\(Place.address)/") else { return false }
         return (try? await session.data(for: URLRequest(url: url, timeoutInterval: 2)).1) != nil
     }
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
 }

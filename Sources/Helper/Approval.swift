@@ -34,7 +34,7 @@ func question(for change: Change, among services: [Service]) -> String {
         return "Delete the key of “\(service(id)?.title ?? id)” \(service(id)?.dots ?? "").\nAgents lose access to the service at once."
     case let .switchOn(id, t):
         let s = service(id)
-        return "Switch on “\(s?.title ?? id)” \(term(t)).\n\(goes(s?.last4, s))\(open(s))"
+        return elsewhere(s) + "Switch on “\(s?.title ?? id)” \(term(t)).\n\(goes(s?.last4, s))\(open(s))"
     }
 }
 

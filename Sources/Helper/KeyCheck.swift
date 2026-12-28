@@ -51,9 +51,9 @@ func verdict(_ status: Int, vendor: String, local: Bool) -> Verdict {
     case 400 where vendor == "gemini": return .refused    // so Google calls a wrong key
     case let code where local: return 200..<300 ~= code ? .accepted : .noFreeRequest    // it may not be running now
     case 200..<300: return .accepted
-    case 429: return .unknown    // too many requests: says nothing about the key
-    case 404 where vendor != "anthropic": return .unknown    // the free address has moved; Claude's 404 is a retired model
-    case 400..<500: return .accepted    // out of credit, a retired model, or a question left out on purpose: the key itself is good
-    default: return .unknown
+    // Out of credit, or a question left out on purpose; for Claude a retired model: the key itself is good.
+    case 400, 402, 422: return .accepted
+    case 404 where vendor == "anthropic": return .accepted
+    default: return .unknown    // too many requests, a moved address, anything else: says nothing about the key
     }
 }
