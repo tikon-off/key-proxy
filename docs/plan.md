@@ -91,3 +91,12 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **English only.** The window, the password window, the installer and the history speak English; there is no Russian left and no choice of language.
 - **Latin names.** An own service's name is Latin letters, digits, spaces, dots and hyphens. Its address is the name in small letters with hyphens. A letter of another alphabet that looks like a Latin one can no longer stand in the password window.
 - **Kimi in China.** The two Chinese entries are at `/kimi-api-china` and `/kimi-code-china`, no longer `/kimi-api-kitay` and `/kimi-code-kitay`. Entries added before keep their old address and are still recognised as Kimi.
+
+## Version 0.3.1
+- **Install without deleting.** The install command unpacks into a new folder under `/Library/KeyProxy` and the helper takes it from there; nothing in the command deletes. The installed helper refuses to install itself. A folder left by a wrong sum goes with the next installation. Packages before 0.3.1 install with the command in their own README.
+- **A silent helper is not "stopped".** When the helper does not answer but the address still does, the window says Key Proxy cannot check itself, and the services show as Unknown.
+- **A key counts as accepted only on an answer that needs a good key.** Any other answer leaves the old key and says the check gave no clear answer.
+- **A new service is saved before Caddy reloads,** and both go back if the key is refused.
+- **Switching on warns as adding does:** about an unusual address and about a key that opens everything.
+- **Removal says what it could not remove** instead of reporting success.
+- Found by the first outside review (another model) and by an attack of a separate agent.
