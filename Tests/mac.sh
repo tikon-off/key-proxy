@@ -370,10 +370,12 @@ part_intercept() {
     client_instead_of_window
     add_tavily int-add
     echo "== another program has port 443 on every address"
-    python3 -m http.server 443 --bind 0.0.0.0 >/dev/null 2>&1 & local wild=$!; sleep 2
+    python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 443))' 2>/dev/null && echo "   note: an ordinary program may take port 443 on every address" || echo "   note: an ordinary program may not take port 443 on any address"
+    sudo python3 -m http.server 443 --bind 0.0.0.0 >/dev/null 2>&1 & local wild=$!; sleep 2    # as a server of root's would, such as Docker
+    has "it listens" "$(sudo lsof -nP -iTCP:443 -sTCP:LISTEN)" "*:443"
     has "catching is refused by the program's name, before the password" "$("$APP" intercept tavily)" "Port 443 is taken by the program"
     fails "and the name is not taken" test -e /etc/resolver/api.tavily.com
-    kill $wild; sleep 2
+    sudo pkill -f "http.server 443"; sleep 2
     echo "== catch"
     has "catch it" "$(asked int-on $PASSWORD intercept tavily)" done
     has "this Mac finds the name here" "$(found)" 127.0.0.1
