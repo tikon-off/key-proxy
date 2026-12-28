@@ -279,6 +279,10 @@ private struct DeleteSheet: View {
             }.text(13).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             Bottom(model: model, title: "Delete", kind: .danger, ready: true) {
                 if await model.make(.delete(id: service.id)) != nil { model.show(nil) }
+                // Deleted, but not all of it: this sheet has no service to show any more.
+                else if !model.services.contains(where: { $0.id == service.id }), let error = model.error {
+                    model.show(.note(title: String(localized: "Service deleted"), text: error))
+                }
             }
         }.padding(24).frame(width: 395)
     }

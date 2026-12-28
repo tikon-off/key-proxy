@@ -185,7 +185,7 @@ api.weather.test /any/path own-old-key-W111"
 # have been started by the window before and must do what the window asks right after.
 part_stranger() {
     cp .build/debug/TestClient /tmp/client; codesign -f -s - -o runtime /tmp/client 2>/dev/null
-    local helper; helper=$(pgrep -f "^$D/helper")
+    local helper; helper=$(pgrep -f "^$D/helper\$")    # not the name service, which is "helper dns"
     [ -n "$helper" ] && ok "the helper runs because the window has called it" || no "no helper runs"
     has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "helper did not answer"
     has "nor may it switch off" "$(/tmp/client off openai)" refused
@@ -193,7 +193,7 @@ part_stranger() {
     press off; sleep 1
     screencapture -x out/shots/window-off.png
     has "the helper does it for the window" "$(get /openai/v1/models)" switched_off
-    has "and is the same process" "[$(pgrep -f "^$D/helper")]" "[${helper:-none}]"
+    has "and is the same process" "[$(pgrep -f "^$D/helper\$")]" "[${helper:-none}]"
 }
 
 part_changes() {
@@ -352,6 +352,117 @@ part_window() {    # the places are those of the pictures the Render tool draws,
     part_stranger
 }
 
+# The stand-in services and their lines in the hosts file go, so names and port 443 are real again.
+stand_in_away() {
+    sudo pkill -f tests/upstream.py; sudo sed -i '' '/ api\.anthropic\.com /d' /etc/hosts
+    sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 2
+}
+# A key is checked when added, so the stand-in takes the made-up one; then the Mac is left to the real Tavily.
+add_tavily() { has "add Tavily with a made-up key" "$(asked "$1" $PASSWORD add tavily tvly-made-up-0001 0)" "done, checked: true"; stand_in_away; }
+# A call to the service's own address, trusting our authority for it.
+caught() { curl -q -s --noproxy '*' --max-time 20 --cacert $D/certificates/api.tavily.com-ca.pem -w ' %{http_code}' "https://api.tavily.com$1" "${@:2}"; }
+found() { dscacheutil -q host -a name api.tavily.com; }
+
+# Uses the real api.tavily.com with a made-up key: nothing is spent. Runs last, it takes the stand-ins away.
+part_intercept() {
+    echo "== interception"
+    install_package | tail -1
+    client_instead_of_window
+    add_tavily int-add
+    echo "== another program has port 443 on every address"
+    python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 443))' 2>/dev/null && echo "   note: an ordinary program may take port 443 on every address" || echo "   note: an ordinary program may not take port 443 on any address"
+    sudo python3 -m http.server 443 --bind 0.0.0.0 >/dev/null 2>&1 & local wild=$!; sleep 2    # as a server of root's would, such as Docker
+    has "it listens" "$(sudo lsof -nP -iTCP:443 -sTCP:LISTEN)" "*:443"
+    has "catching is refused by the program's name, before the password" "$("$APP" intercept tavily)" "Port 443 is taken by the program"
+    fails "and the name is not taken" test -e /etc/resolver/api.tavily.com
+    sudo pkill -f "http.server 443"; sleep 2
+    echo "== catch"
+    has "catch it" "$(asked int-on $PASSWORD intercept tavily)" done
+    has "this Mac finds the name here" "$(found)" 127.0.0.1
+    has "its certificate is in the System keychain" "$(security find-certificate -c "Key Proxy api.tavily.com" /Library/Keychains/System.keychain)" "Key Proxy api.tavily.com"
+    has "plain http is refused by name" "$(curl -q -s --noproxy '*' --max-time 10 -w ' %{http_code}' http://api.tavily.com/search)" use_https
+    has "a port given with the name is fine" "$(caught /crawl -H 'Host: api.tavily.com:443')" path_not_allowed
+    has "the name service knows the host" "$(dig @127.0.0.1 -p 5354 +short A api.tavily.com)" 127.0.0.1
+    has "it asks further for the host's subdomains" "$(dig @127.0.0.1 -p 5354 +time=5 A www.api.tavily.com)" "status: NXDOMAIN"
+    has "and refuses other names: no way out past a sandbox" "$(dig @127.0.0.1 -p 5354 +time=5 A www.apple.com)" "status: REFUSED"
+    hasnt "a subdomain is not this Mac" "$(dig @127.0.0.1 -p 5354 +short A www.api.tavily.com)" 127.0.0.1
+    local said; said=$(caught /search -H 'Authorization: Bearer the-programs-own' -H 'Content-Type: application/json' -d '{"query":"x"}'); echo "$said"
+    has "the real Tavily refuses our made-up key" "$said" " 401"
+    has "in its own words" "$(echo "$said" | tr A-Z a-z)" "api key"
+    hasnt "not in ours" "$said" key-proxy
+    has "the whole bundle vouches for it" "$(/usr/bin/openssl verify -CAfile $D/certificates-all.pem $D/certificates/api.tavily.com.pem 2>&1)" ": OK"
+    # Homebrew's: the python3 of Xcode's tools does not read SSL_CERT_FILE at all
+    has "Python trusts it with the whole bundle" "$(SSL_CERT_FILE=$D/certificates-all.pem /opt/homebrew/bin/python3 -c 'import urllib.request as u
+try: u.urlopen("https://api.tavily.com/usage", timeout=20)
+except Exception as e: print(e)' 2>&1)" "401"
+    has "a path that is not open" "$(caught /crawl)" path_not_allowed
+    has "a web page is refused" "$(caught /search -H 'Origin: https://web.example')" caller_not_allowed
+    "$APP" off tavily >/dev/null; has "switched off there too" "$(caught /search)" switched_off
+    has "and on again" "$(asked int-switch-on $PASSWORD on tavily 0)" done
+    fails "the certificate serves no other name" curl -q -s --noproxy '*' --max-time 10 --cacert $D/certificates/api.tavily.com-ca.pem --resolve api.example.com:443:127.0.0.1 https://api.example.com/
+    has "a new key is checked at the real service, not through us" "$(asked int-replace $PASSWORD replace tavily tvly-made-up-0002)" "did not accept this key"
+    has "health: catching" "$("$APP" health)" "catching: Optional(true)"
+    has "health: the name service" "$("$APP" health)" "dns: Optional(true)"
+    has "History knows it was caught" "$(cat $D/log/key-proxy.log)" '"intercepted":"true"'
+    has "the log is for administrators" "$(stat -f '%Sp %Su %Sg' $D/log $D/log/key-proxy.log)" "drwxr-x--- _keyproxy admin
+-rw-r----- _keyproxy admin"
+    fails "another account cannot read it" sudo -u nobody cat $D/log/key-proxy.log
+    has "Caddy is not root" "$(ps -o user= -p "$(pgrep -f '^caddy run')")" _keyproxy
+    echo "== an ordinary program tries"
+    local file
+    for file in $D/authority/api.tavily.com.key $D/private/tls-api.tavily.com.key; do fails "cannot read $file" cat $file; done
+    fails "cannot list the keys of the authorities" ls $D/authority
+    for file in /etc/resolver /etc/resolver/api.tavily.com $D/certificates $D/certificates/api.tavily.com-ca.pem $D/certificates/api.tavily.com.pem $D/intercepted $D/certificates.pem $D/certificates-all.pem; do
+        fails "cannot change $file" test -w $file
+    done
+    fails "cannot take port 443" python3 -c 'import socket; socket.socket().bind(("127.0.0.1", 443))'
+    fails "cannot take the port of the name service" python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).bind(("127.0.0.1", 5354))'
+    echo "== 20 reloads"
+    local pid n; pid=$(pgrep -f '^caddy run')
+    for n in $(seq 20); do
+        sudo sed -i '' "s/\"revision\":\"[^\"]*\"/\"revision\":\"reload$n\"/" $D/Caddyfile; sudo launchctl kill SIGUSR1 system/local.key-proxy; sleep 1
+    done
+    has "the last one is in force" "$(get /)" reload20
+    has "in the same process" "[$(pgrep -f '^caddy run')]" "[$pid]"
+    n=$(sudo lsof -nP -a -iTCP:443 -sTCP:LISTEN | tail -n +2 | wc -l); [ $n -ge 2 ] && [ $n -le 10 ] && ok "sockets on 443: $n" || no "sockets on 443: $n"
+    has "which still answer" "$(caught /crawl)" path_not_allowed
+    echo "== another program has port 443"
+    sudo launchctl bootout system/local.key-proxy; sleep 1; sudo python3 -m http.server 443 --bind 127.0.0.1 >/dev/null 2>&1 & sleep 2
+    has "Caddy starts all the same" "$("$APP" restart)" "running: true"
+    has "the other program is named" "$("$APP" health)" 'portTaken: Optional('
+    has "8091 goes on" "$(get /)" '"tavily":true'
+    sudo pkill -f "http.server 443"; sleep 2; "$APP" restart >/dev/null
+    has "once free, Start Again takes it" "$("$APP" health)" "catching: Optional(true)"
+    echo "== an update while caught"
+    install_package | tail -1
+    has "still caught after it" "$(caught /crawl)" path_not_allowed
+    client_instead_of_window
+    echo "== stop"
+    has "stopping needs no password" "$("$APP" stop tavily)" stopped
+    sleep 2; hasnt "the name is real again" "$(found)" 127.0.0.1
+    for file in /etc/resolver/api.tavily.com $D/authority/api.tavily.com.key $D/private/tls-api.tavily.com.key $D/certificates/api.tavily.com.pem $D/certificates/api.tavily.com-ca.pem; do
+        fails "$file is gone" sudo test -e $file
+    done
+    has "the certificate stays, so that trust in it can be found" "$(security find-certificate -c "Key Proxy api.tavily.com" /Library/Keychains/System.keychain)" "Key Proxy api.tavily.com"
+    has "nothing of ours on 443 and 80" "[$(sudo lsof -nP -a -iTCP:443 -iTCP:80 -sTCP:LISTEN)]" "[]"
+    has "8091 goes on" "$(get /tavily/crawl)" path_not_allowed
+    echo "== delete of a caught service"
+    has "catch again" "$(asked int-again $PASSWORD intercept tavily)" done
+    has "delete it" "$(asked int-delete $PASSWORD delete tavily)" done
+    fails "the resolver file goes with it" test -e /etc/resolver/api.tavily.com
+    fails "and the authority" sudo test -e $D/authority/api.tavily.com.key
+    echo "== removal while caught"
+    services_here
+    add_tavily int-add-again
+    has "catch before removal" "$(asked int-last $PASSWORD intercept tavily)" done
+    remove
+    fails "no resolver file of ours is left" grep -qs "^# Key Proxy" /etc/resolver/*
+    fails "no name service is left" test -e /Library/LaunchDaemons/local.key-proxy.dns.plist
+    hasnt "the name is real" "$(found)" 127.0.0.1
+    fails "no certificate of ours is left in the keychain" security find-certificate -c "Key Proxy " /Library/Keychains/System.keychain
+    has "removal says what to take out of the shell settings" "$(cat /tmp/removal)" SSL_CERT_FILE
+}
+
 swiftc tests/keys.swift -o /tmp/keys
 swiftc tests/memory.swift -o /tmp/memory; cp /tmp/memory /tmp/plain
 echo '<plist version="1.0"><dict><key>com.apple.security.cs.debugger</key><true/><key>com.apple.security.get-task-allow</key><true/></dict></plist>' > /tmp/debugger.plist
@@ -360,7 +471,7 @@ sudo DevToolsSecurity -enable >/dev/null    # as on a developer's Mac: no passwo
 prepare; [ "${1:-}" = prepare ] && exit
 services_here
 # A step that does not end in 180 seconds is a failed check with its name; then the next one starts.
-declare -ft part_update part_move part_changes part_window part_stranger
+declare -ft part_update part_move part_changes part_window part_stranger part_intercept
 trap 'echo "$BASH_COMMAND" > /tmp/step' DEBUG
 end() { local child; for child in $(pgrep -P $1); do end $child; done; sudo kill -9 $1 2>/dev/null; }
 {   trap - DEBUG; sleep 1; KEEP=" $(pgrep -P $$ | tr '\n' ' ') "
@@ -370,13 +481,51 @@ end() { local child; for child in $(pgrep -P $1); do end $child; done; sudo kill
         for child in $(pgrep -P $$); do case $KEEP in *" $child "*) ;; *) end $child ;; esac; done; touch /tmp/step
     done
 } & WATCH=$!; sleep 2
-for part in ${PARTS:-update move changes window}; do
+# macOS's own dialog for trust, from the real window: the password is typed from outside, as in part_window.
+part_trust() {
+    echo "== trust, through the window"
+    pgrep -f tests/upstream.py >/dev/null || services_here    # part_intercept took the stand-ins away
+    install_package | tail -1
+    client_instead_of_window
+    add_tavily trust-add
+    has "catch it" "$(asked trust-on $PASSWORD intercept tavily)" done
+    install_package | tail -1; sleep 4    # the real window again; the catch stays
+    local ui='tell application "System Events" to tell process "Key Proxy"' icon cert=$D/certificates/api.tavily.com.pem
+    icon=$(osascript -e "$ui to get position of menu bar item 1 of menu bar 2" | tr -d ' ')
+    /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2
+    fails "not trusted before" security verify-cert -q -c $cert -p ssl -s api.tavily.com
+    press caught; sleep 2; screencapture -x out/shots/trust-page.png
+    has "the page offers trust" "$(pressable)" "|trust-api.tavily.com|"
+    press trust-api.tavily.com
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/trust-dialog.png
+    has "macOS asks in its own window" "$(front)" SecurityAgent
+    echo "HAND text:admin key:return"
+    for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 3; screencapture -x out/shots/trust-done.png
+    has "macOS trusts it for that name" "$(security verify-cert -c $cert -p ssl -s api.tavily.com 2>&1)" "successful"
+    fails "and for no other" security verify-cert -q -c $cert -p ssl -s api.example.com
+    hasnt "the page no longer offers it" "$(pressable)" "|trust-api.tavily.com|"
+    has "a program that uses macOS's checks reaches it with nothing set" "$(swift -e 'import Foundation
+let s = DispatchSemaphore(value: 0)
+URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) { _, r, e in print((r as? HTTPURLResponse)?.statusCode ?? -1, e.map { "\($0)" } ?? ""); s.signal() }.resume(); s.wait()' 2>&1)" "401"
+    press catch-tavily
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/untrust-dialog.png
+    has "turning off asks macOS to take the trust back" "$(front)" SecurityAgent
+    echo "HAND text:admin key:return"
+    for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 4; screencapture -x out/shots/untrust-done.png
+    hasnt "the trust is gone" "$(security dump-trust-settings -d 2>&1)" "Key Proxy api.tavily.com"
+    fails "the name is given back" test -e /etc/resolver/api.tavily.com
+    remove
+}
+
+for part in ${PARTS:-update move changes window intercept trust}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;
         move) [ -z "${1:-}" ] || part_move "$1" ;;    # the script this program grew out of
         changes) part_changes; remove ;;
         window) part_window ;;
         stranger) part_stranger ;;
+        intercept) part_intercept ;;
+        trust) part_trust ;;
     esac
 done
 trap - DEBUG; end $WATCH 2>/dev/null; [ -s /tmp/hung ] && BAD=1

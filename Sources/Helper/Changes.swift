@@ -6,7 +6,27 @@ final class Changes {
     let store: Store
     let caddy: Caddy
     private let lock = NSLock()    // one change at a time, or an agent could slip its own window over the owner's
-    init(_ store: Store) { self.store = store; caddy = Caddy(store: store) }
+    var obstacle: () -> String?    // why nothing can be caught now; tests put their own here
+    init(_ store: Store) {
+        let caddy = Caddy(store: store)
+        self.store = store; self.caddy = caddy
+        obstacle = { caddy.obstacle() }
+    }
+
+    /// "Start Again": under the same lock, or it could restart Caddy in the middle of a change.
+    func restart() -> Health {
+        guard lock.try() else { return caddy.health() }
+        defer { lock.unlock() }
+        return (try? caddy.restart()) ?? Health(running: false, reason: "The settings are damaged: install the program again.")
+    }
+
+    /// Without a password, like switching off: it only takes away what is reachable.
+    func stopIntercepting(_ id: String) -> Bool {
+        guard lock.try() else { return false }
+        defer { lock.unlock() }
+        guard let services = try? store.services(), services.contains(where: { $0.id == id }) else { return false }
+        return (try? release(id, services)) != nil
+    }
 
     func perform(_ asked: Change, authorization: Data) -> Answer {
         guard lock.try() else { return Answer(error: "The Mac is already asking for the password for another change.") }
@@ -45,7 +65,7 @@ final class Changes {
                 : service.isElsewhere || service.ours == nil ? Service.model(id: "", title: "", host: "", base: service.base ?? "").claude : service.ours?.claude
             if let problem = Rules.problem(with: service, among: services) { throw Failure(problem) }
             if !(key.isEmpty && service.isLocal) { try check(key, service) }
-            service.last4 = nil; service.added = nil
+            service.last4 = nil; service.added = nil; service.intercepts = nil    // only its own password window sets that
             return .add(service, key: key, term)
         case let .replace(id, key):
             let service = try need(id)
@@ -54,6 +74,12 @@ final class Changes {
         case let .delete(id): _ = try need(id)
         case let .switchOn(id, _):
             if try !need(id).isReady { throw Failure("The service has no key.") }
+        case let .intercept(id):
+            let service = try need(id)
+            if let problem = Rules.problem(catching: service, among: services) { throw Failure(problem) }
+            if service.intercepts == true { throw Failure("\(service.host) is already caught.") }
+            if store.isForeignResolver(service.host) { throw Failure("Another program already sets how this Mac finds \(service.host).") }
+            if let obstacle = obstacle() { throw Failure(obstacle) }    // before the password is asked
         }
         return change
     }
@@ -65,8 +91,12 @@ final class Changes {
             try store.setEnd(term.end(from: Date()), for: id)
             return false
 
+        case let .intercept(id):
+            try startIntercepting(id, services)
+            return false
+
         case .add(var service, let key, let term):
-            let checked = try accept(key, for: service)
+            let checked = try accept(key, for: service, among: services)
             service.last4 = key.isEmpty ? nil : Rules.last4(of: key); service.added = Date()
             do {
                 if !key.isEmpty { try store.setKey(key, for: service.id) }
@@ -83,7 +113,7 @@ final class Changes {
 
         case let .replace(id, key):
             guard let index = services.firstIndex(where: { $0.id == id }) else { throw Failure("There is no such service.") }
-            let checked = try accept(key, for: services[index])    // the old key stays until the service takes the new one
+            let checked = try accept(key, for: services[index], among: services)    // the old key stays until the service takes the new one
             var new = services
             new[index].last4 = key.isEmpty ? nil : Rules.last4(of: key); new[index].added = Date()
             let first = (services[index].last4 == nil) != key.isEmpty    // then Caddy has to learn that there is a key, or none
@@ -100,18 +130,24 @@ final class Changes {
 
         case let .delete(id):
             try store.setEnd(0, for: id)    // off first: from here on nothing goes out, whatever fails below
-            let rest = services.filter { $0.id != id }
-            do { try caddy.apply(rest) } catch {
+            var services = services
+            let rest: [Service]
+            do {
+                if services.contains(where: { $0.id == id && $0.intercepts == true }) { services = try release(id, services) }
+                rest = services.filter { $0.id != id }
+                try caddy.apply(rest)
+            } catch {
                 throw Failure("The service is off, but its key could not be deleted. Try again.")
             }
             try store.save(rest)
-            forget(id)
+            if !forget(id) { throw Failure("The service is deleted, but its key file could not be removed.") }
             return false
         }
     }
 
-    private func accept(_ key: String, for service: Service) throws -> Bool {
-        switch tryKey(key, for: service) {
+    private func accept(_ key: String, for service: Service, among services: [Service]) throws -> Bool {
+        // A caught host leads this Mac to us, so the check must find the service's real address by itself.
+        switch tryKey(key, for: service, caught: services.caught.contains { $0.host == service.host }) {
         case .accepted: return true
         case .noFreeRequest: return false
         case .refused where key.isEmpty: throw Failure("\(service.title) wants a key. Enter the one set in the model's app. Nothing changed.")
@@ -120,9 +156,12 @@ final class Changes {
         }
     }
 
-    private func forget(_ id: String) {
-        unlink(store.keyFile(id))
+    /// Whether the key file is gone.
+    @discardableResult
+    private func forget(_ id: String) -> Bool {
+        let gone = unlink(store.keyFile(id)) == 0 || errno == ENOENT
         unlink(store.onFile(id))
+        return gone
     }
 
     /// Without a password, and also while a password window is open.

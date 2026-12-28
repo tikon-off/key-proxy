@@ -24,6 +24,8 @@ case "local": change = .add(.model(id: Rules.address(from: a[2]), title: a[2], h
 case "replace": change = .replace(id: a[2], key: a[3])
 case "delete": change = .delete(id: a[2])
 case "on": change = .switchOn(id: a[2], term(a[3]))
+case "intercept": change = .intercept(id: a[2])
+case "stop": print(await client.stopIntercepting(a[2]) ? "stopped" : "refused")
 case "off": print(await client.switchOff(a[2]) ? "off" : "refused")
 case "health": print(await client.health())
 case "restart": print(await client.restart())

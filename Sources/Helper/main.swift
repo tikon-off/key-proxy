@@ -18,11 +18,9 @@ final class Helper: NSObject, NSXPCListenerDelegate, HelperProtocol {
         reply(try! JSONEncoder().encode(answer))
     }
     func switchOff(_ id: String, reply: @escaping (Bool) -> Void) { reply(changes.switchOff(id)) }
-    func health(reply: @escaping (Data) -> Void) { reply(try! JSONEncoder().encode(changes.caddy.health())) }
-    func restart(reply: @escaping (Data) -> Void) {
-        let health = (try? changes.caddy.restart()) ?? Health(running: false, reason: "The settings are damaged: install the program again.")
-        reply(try! JSONEncoder().encode(health))
-    }
+    func stopIntercepting(_ id: String, reply: @escaping (Bool) -> Void) { reply(changes.stopIntercepting(id)) }
+    func health(reply: @escaping (Data) -> Void) { reply(try! JSONEncoder().encode(changes.caddy.fullHealth())) }
+    func restart(reply: @escaping (Data) -> Void) { reply(try! JSONEncoder().encode(changes.restart())) }
 }
 
 /// The fingerprint of the installed window: the only program the helper talks to.
@@ -44,6 +42,11 @@ case nil:
     listener.setConnectionCodeSigningRequirement("cdhash H\"\(hash)\"")
     listener.resume()
     RunLoop.main.run()
+case "serve":    // launchd starts Caddy through this, as root
+    umask(0o022)
+    serve()
+case "dns":
+    serveNames()
 case "install", "uninstall":
     do { try CommandLine.arguments[1] == "install" ? install() : uninstall() } catch {
         print("Key Proxy: \((error as? Failure)?.text ?? error.localizedDescription)")

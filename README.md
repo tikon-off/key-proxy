@@ -35,7 +35,8 @@ The cost is an installer that runs as administrator, and the limits listed next.
 - **Read the clipboard** while a key is on it. Key Proxy clears the clipboard after saving a key, but only if nothing else was copied since, and a program may have read it before that.
 - **Use every service that is switched on**, within its open paths, and spend its money.
 - **Get a key from a service that repeats request headers in its answers**, if all its paths are open.
-- **Read the history**: which services were used, when, on which paths and with what result. A path can say something itself, such as the name of a repository. Keys, questions and answers are not in it.
+- **Call a caught service** by its own address, like any other program on this Mac.
+- **Read the history** (an account that administers this Mac can; others cannot): which services were used, when, on which paths and with what result. A path can say something itself, such as the name of a repository. Keys, questions and answers are not in it.
 - **Switch services off, close the window, fill the history**, and answer in place of Key Proxy while its service is stopped.
 - **Go around Key Proxy to a model on this Mac.** Ollama and LM Studio answer every program. Switching such a service off here closes only this route, unless the program itself demands a key and only Key Proxy has it. Such a key goes to whatever program holds that port at the time, so an agent that takes the port while yours is stopped can get it.
 - **Change the source or the package before you install it.** Check the sum in install.sh, also on the release page, against one from someone who has read the code.
@@ -127,12 +128,42 @@ opencode: put this in `opencode.json` in the project, or in `~/.config/opencode/
 
 Any other tool built on an OpenAI or Anthropic library takes the same two things: the address and any word as the key.
 
+## Catch for every program
+
+Some programs let you type a key but not an address. For such a program, open **Interception** in the window and turn on "Catch for every program on this Mac" for a service. It asks for your password. From then on any program on this Mac that calls, say, `https://api.tavily.com/...` reaches Key Proxy instead, under the same rules as at the local address: the same open paths, the same switch and time limit, the same History. The program's own key is replaced, so type any word there.
+
+It works like this: the name of that one host leads to this Mac (a file in `/etc/resolver` and a small name service of Key Proxy), Key Proxy answers on port 443 of this Mac, and it shows a certificate from an authority made for that host alone. That authority can vouch for the name and its subdomains, for no other name and no IP address. Questions about subdomains go on to your usual name server, so they work as before. A service can be caught if it has a key, is not a model on this Mac, has no port in its address, and no other service already catches that host.
+
+**Trust the certificate once.** Press **Trust…** on the Interception page; macOS asks in its own window. Apps that use macOS's own checks need nothing more. Programs on Node or Python keep certificate lists of their own; put these lines where they are started, for example in your shell profile:
+
+```sh
+export NODE_EXTRA_CA_CERTS=/Library/KeyProxy/certificates.pem
+export SSL_CERT_FILE=/Library/KeyProxy/certificates-all.pem REQUESTS_CA_BUNDLE=/Library/KeyProxy/certificates-all.pem
+```
+
+For curl built on OpenSSL, `CURL_CA_BUNDLE` takes the same file as `SSL_CERT_FILE`. The `python3` that comes with macOS (from Xcode's tools) does not read `SSL_CERT_FILE`; `REQUESTS_CA_BUNDLE` still works there for programs that use requests, and a Python from Homebrew, python.org or uv reads both. Take these lines out before you remove Key Proxy: the files go with it, and a program pointed at a missing file trusts nothing.
+
+Know before you turn it on:
+
+- **Catching `api.anthropic.com` stops Claude Code signed in with a subscription.** Its requests would carry the key instead and be charged to it.
+- **The service's website at that address stops working in browsers.** Web pages are refused there too, or any page you open could use your key.
+- **Every program on this Mac** uses the key while the service is on, also those that had a key of their own.
+- **All ports of the name lead to this Mac, and only https is served.** Plain http on port 80 is refused. Anything else under that name, such as SSH on a caught host, no longer reaches the service.
+- **Not every program is caught.** One with its own name lookup (DNS over HTTPS in a browser) or going through a web proxy still reaches the service directly.
+- **A key a program puts elsewhere still goes.** Key Proxy replaces the key in the service's header; one a program writes into the body (Tavily's `api_key`) or into another header of a search service is sent as it is.
+- If another program already listens on port 443 or 80, or already has a file for the host in `/etc/resolver`, Key Proxy says so and leaves it alone.
+- **Before going back to a version before 0.4.0, turn catching off.** An older version knows nothing of it, and the caught names would stop resolving.
+
+To turn it off, flip the switch on the same page. Key Proxy asks no password: the name leads to the real service again, and the keys of the certificates are destroyed. If you had trusted the certificate, macOS first asks in its own window to take that trust back; if you close it, catching stops all the same and the page offers to remove the certificate later.
+
 ## How it is made
 
 | Part | Runs as | Does |
 |---|---|---|
 | [Caddy](https://caddyserver.com) | its own account, `_keyproxy` | Adds the keys, refuses, enforces the time limits, writes the log |
 | `helper` | root, when the window calls | Alone changes keys, services and time limits; writes the text of the password window |
+| `helper serve` | root, then `_keyproxy` | Starts Caddy, and for catching opens port 443 before it gives up root |
+| `helper dns` | `nobody` | Says that the caught hosts are this Mac |
 | `Key Proxy.app` | you | The window and the icon |
 
 All of it is in `/Library/KeyProxy` and belongs to root. [docs/plan.md](docs/plan.md) explains why it is made this way.

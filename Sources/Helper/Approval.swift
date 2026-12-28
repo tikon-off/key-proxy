@@ -32,6 +32,11 @@ func question(for change: Change, among services: [Service]) -> String {
     case let .delete(id):
         if let s = service(id), s.last4 == nil || s.isLocal { return "Delete “\(s.title)”\(s.last4 == nil ? "" : " and its key \(s.dots)").\nAgents lose access to it through Key Proxy at once." }
         return "Delete the key of “\(service(id)?.title ?? id)” \(service(id)?.dots ?? "").\nAgents lose access to the service at once."
+    case let .intercept(id):
+        let s = service(id), host = s?.host ?? id
+        let claude = host == "api.anthropic.com" || s?.ours?.id == "anthropic"
+        return elsewhere(s) + "Catch \(host) for every program on this Mac.\nAny program that calls \(host) will reach Key Proxy instead, and its requests will carry key \(s?.dots ?? "") while “\(s?.title ?? id)” is on; web pages in browsers are refused. Programs that use their own key there will use this one.\(open(s))\nOther ports of that name also lead to this Mac and are not served."
+            + (claude ? "\nClaude Code signed in with a subscription stops working, and its requests are charged to this key." : "")
     case let .switchOn(id, t):
         let s = service(id)
         return elsewhere(s) + "Switch on “\(s?.title ?? id)” \(term(t)).\n\(goes(s?.last4, s))\(open(s))"

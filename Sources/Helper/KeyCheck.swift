@@ -9,8 +9,8 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest) async -> URLRequest? { nil }
 }
 
-/// Asks the service with a request that costs nothing.
-func tryKey(_ key: String, for service: Service) -> Verdict {
+/// Asks the service with a request that costs nothing. `caught`: this Mac itself would answer for its host.
+func tryKey(_ key: String, for service: Service, caught: Bool = false) -> Verdict {
     let free = ["anthropic": "/v1/messages/count_tokens", "openai": "/v1/models", "mistral": "/v1/models",
                 "gemini": "/v1beta/openai/models", "deepseek": "/user/balance", "kimi-api": "/v1/models", "kimi-api-china": "/v1/models",
                 "kimi-code": "/coding/v1/models", "kimi-code-china": "/coding/v1/models", "openrouter": "/api/v1/key",
@@ -30,6 +30,10 @@ func tryKey(_ key: String, for service: Service) -> Verdict {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = Data(body.utf8)
     }
+    return verdict(caught ? directStatus(of: request) : status(of: request), vendor: vendor, local: service.isLocal)
+}
+
+private func status(of request: URLRequest) -> Int {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.connectionProxyDictionary = [:]
     let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
@@ -41,7 +45,38 @@ func tryKey(_ key: String, for service: Service) -> Verdict {
         done.signal()
     }.resume()
     done.wait()
-    return verdict(status, vendor: vendor, local: service.isLocal)
+    return status
+}
+
+/// The same request to the address the name servers give, past /etc/resolver. curl checks the certificate
+/// against the name; the key goes to it on its input, not as an argument.
+private func directStatus(of request: URLRequest) -> Int {
+    guard let host = request.url?.host else { return 0 }
+    let found = run("/usr/bin/dig", "+short", "+time=5", "+tries=2", host, "A", host, "AAAA").text
+    let addresses = publicAddresses(in: found)
+    if addresses.isEmpty { return 0 }
+    let answer = run("/usr/bin/curl", "-q", "-K", "-", input: curlSettings(for: request, at: addresses))
+    return Int(answer.text.suffix(3)) ?? 0
+}
+
+/// The addresses among the lines of `dig +short`, which has names of aliases too. None of this Mac itself.
+func publicAddresses(in dig: String) -> [String] {
+    dig.split(separator: "\n").map(String.init).filter { line in
+        var four = in_addr(), six = in6_addr()
+        if inet_pton(AF_INET, line, &four) == 1 { return !line.hasPrefix("127.") && line != "0.0.0.0" }
+        return inet_pton(AF_INET6, line, &six) == 1 && line != "::1" && line != "::"
+    }
+}
+
+/// curl's config file: no redirects are followed unless asked, and no web proxy is used.
+func curlSettings(for request: URLRequest, at addresses: [String]) -> String {
+    func quoted(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+    let list = addresses.map { $0.contains(":") ? "[\($0)]" : $0 }.joined(separator: ",")
+    var lines = ["url = \(quoted(request.url?.absoluteString ?? ""))", "resolve = \(quoted("\(request.url?.host ?? ""):443:\(list)"))",
+                 "noproxy = \"*\"", "proto = \"=https\"", "silent", "max-time = 20", "output = \"/dev/null\"", "write-out = \"%{http_code}\""]
+    for (name, value) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) { lines.append("header = \(quoted("\(name): \(value)"))") }
+    if let body = request.httpBody { lines.append("data = \(quoted(String(decoding: body, as: UTF8.self)))") }
+    return lines.joined(separator: "\n") + "\n"
 }
 
 /// What the answer to the free request says about the key. Only an answer that needs a good key counts as acceptance.
