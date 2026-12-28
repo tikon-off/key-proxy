@@ -41,11 +41,19 @@ func tryKey(_ key: String, for service: Service) -> Verdict {
         done.signal()
     }.resume()
     done.wait()
+    return verdict(status, vendor: vendor, local: service.isLocal)
+}
+
+/// What the answer to the free request says about the key. Only an answer that needs a good key counts as acceptance.
+func verdict(_ status: Int, vendor: String, local: Bool) -> Verdict {
     switch status {
     case 401, 403: return .refused
     case 400 where vendor == "gemini": return .refused    // so Google calls a wrong key
-    case let code where service.isLocal: return 200..<300 ~= code ? .accepted : .noFreeRequest    // it may not be running now
-    case 200..<300, 400..<500: return .accepted    // out of credit or a retired model: the key itself is good
+    case let code where local: return 200..<300 ~= code ? .accepted : .noFreeRequest    // it may not be running now
+    case 200..<300: return .accepted
+    case 429: return .unknown    // too many requests: says nothing about the key
+    case 404 where vendor != "anthropic": return .unknown    // the free address has moved; Claude's 404 is a retired model
+    case 400..<500: return .accepted    // out of credit, a retired model, or a question left out on purpose: the key itself is good
     default: return .unknown
     }
 }

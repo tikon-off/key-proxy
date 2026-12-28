@@ -71,9 +71,10 @@ final class Changes {
             do {
                 if !key.isEmpty { try store.setKey(key, for: service.id) }
                 try store.setEnd(term.end(from: Date()), for: service.id)
+                try store.save(services + [service])    // listed before Caddy uses it, so whatever stops the helper, the window shows it
                 try caddy.apply(services + [service])
-                try store.save(services + [service])
             } catch {
+                try? store.save(services)
                 try? caddy.apply(services)
                 forget(service.id)
                 throw error
@@ -115,7 +116,7 @@ final class Changes {
         case .noFreeRequest: return false
         case .refused where key.isEmpty: throw Failure("\(service.title) wants a key. Enter the one set in the model's app. Nothing changed.")
         case .refused: throw Failure("\(service.title) did not accept this key. Nothing changed.")
-        case .unknown: throw Failure("Could not check the key: \(service.title) did not answer. Nothing changed.")
+        case .unknown: throw Failure("Could not check the key: \(service.title) gave no clear answer. Nothing changed. Try again later.")
         }
     }
 

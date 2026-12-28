@@ -61,8 +61,10 @@ private struct Sidebar: View {
             }.buttonStyle(Bare()).padding(.horizontal, 10).padding(.top, 5)
             Spacer()
             HStack(spacing: 9) {
+                let unsure = model.health.unsure == true
                 Circle().fill(model.health.running ? Color.green : .redInk).frame(width: 9, height: 9)
-                Text(model.health.running ? "Key Proxy is running" : "Key Proxy is not running").text(13, .regular, model.health.running ? .faint : .redInk)
+                Text(model.health.running ? "Key Proxy is running" : unsure ? "Key Proxy cannot check itself" : "Key Proxy is not running")
+                    .text(13, .regular, model.health.running ? .faint : .redInk)
             }.padding(.leading, 20).padding(.bottom, 18)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -296,6 +298,16 @@ struct Centered: View {
 private struct StoppedPage: View {
     let model: Model
     var body: some View {
+        if model.health.unsure == true {
+            Centered(red: true, title: "Key Proxy cannot check itself",
+                     text: String(localized: "Its helper does not answer, but Key Proxy's address still does. Agents may still reach the services that are switched on."),
+                     button: model.busy ? "Starting…" : "Start Again", below: "Did not help? Restart the Mac: Key Proxy opens by itself.") {
+                Task { await model.restart() }
+            }.disabled(model.busy)
+        } else { stopped }
+    }
+
+    @ViewBuilder private var stopped: some View {
         let when = model.stopped.map { Words.date($0, "HH:mm") }, known = model.health.reason
         let first = when.map { known == nil ? String(localized: "It stopped at \($0) and could not start again by itself.") : String(localized: "It stopped at \($0).") }
             ?? (known == nil ? String(localized: "It could not start by itself.") : nil)

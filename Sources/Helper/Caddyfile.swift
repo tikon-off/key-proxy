@@ -96,7 +96,8 @@ func caddyfile(services: [Service], dir: String = Place.dir, address: String = P
     }
 
     """
-    return text.replacingOccurrences(of: "REVISION", with: revision(of: text))
+    let marker = #""revision":"REVISION""#    // with its quotes, which no name, address or path may contain
+    return text.replacingOccurrences(of: marker, with: #""revision":""# + revision(of: text) + "\"")
 }
 
 /// The running Caddy names its revision at "/", so the helper sees when a new configuration is in force.

@@ -166,7 +166,9 @@ public struct Answer: Codable, Sendable {
 public struct Health: Codable, Equatable, Sendable {
     public var running: Bool
     public var reason: String?
-    public init(running: Bool, reason: String? = nil) { self.running = running; self.reason = reason }
+    /// The helper did not answer, but something answers at Key Proxy's address: services that are on may still be used.
+    public var unsure: Bool?
+    public init(running: Bool, reason: String? = nil, unsure: Bool? = nil) { self.running = running; self.reason = reason; self.unsure = unsure }
 }
 
 @objc public protocol HelperProtocol {

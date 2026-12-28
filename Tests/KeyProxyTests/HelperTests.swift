@@ -112,7 +112,7 @@ func aBadOldLineStopsTheTakeover(lines: String) throws {
 @Test func theWindowNamesTheChange() {
     let s = Service(id: "firecrawl", title: "Firecrawl", host: "api.firecrawl.dev", last4: "9dRt")
     #expect(question(for: .switchOn(id: "firecrawl", .quarter), among: [s])
-        == "Switch on “Firecrawl” for 15 minutes.\nKey ••••\u{a0}9dRt will be sent to api.firecrawl.dev.")
+        == "Switch on “Firecrawl” for 15 minutes.\nKey ••••\u{a0}9dRt will be sent to api.firecrawl.dev. Everything the key allows is open.")
     #expect(question(for: .replace(id: "firecrawl", key: "fc-000000Ab12"), among: [s]).contains("Was ••••\u{a0}9dRt, will be ••••\u{a0}Ab12"))
     var local = known("lm-studio")!; local.last4 = "0012"    // more than its key goes
     #expect(question(for: .delete(id: "lm-studio"), among: [local])
@@ -167,4 +167,21 @@ func caddyKeepsTheRules() async throws {
     #expect(try await get("/own/x").1.contains("switched_off"))          // no file: off
     let log = try String(contentsOfFile: "\(dir)/\(Place.log)", encoding: .utf8)
     #expect(log.contains(#""method":"GET""#) && !log.contains("QUERY") && !log.contains("SECRET"))
+}
+
+@Test func onlyAnAnswerThatNeedsAGoodKeyAcceptsIt() {
+    #expect(verdict(200, vendor: "openai", local: false) == .accepted)
+    #expect(verdict(401, vendor: "openai", local: false) == .refused && verdict(400, vendor: "gemini", local: false) == .refused)
+    #expect(verdict(429, vendor: "openai", local: false) == .unknown)       // busy
+    #expect(verdict(404, vendor: "tavily", local: false) == .unknown)       // the free address has moved
+    #expect(verdict(404, vendor: "anthropic", local: false) == .accepted)   // a retired model
+    #expect(verdict(400, vendor: "exa", local: false) == .accepted && verdict(402, vendor: "deepseek", local: false) == .accepted)
+    #expect(verdict(500, vendor: "openai", local: false) == .unknown && verdict(0, vendor: "openai", local: false) == .unknown)
+    #expect(verdict(404, vendor: "", local: true) == .noFreeRequest)
+}
+
+@Test func aPathMayContainTheRevisionMarker() {
+    let own = Service(id: "mine", title: "Mine", host: "api.example.com", paths: ["/REVISION/v1"])
+    let text = caddyfile(services: [own])
+    #expect(text.contains("/mine/REVISION/v1") && !text.contains(#""revision":"REVISION""#))
 }

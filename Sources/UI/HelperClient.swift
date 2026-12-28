@@ -42,8 +42,19 @@ public final class HelperClient: Sendable {
     public func health() async -> Health { await health { $0.health(reply: $1) } }
     public func restart() async -> Health { await health { $0.restart(reply: $1) } }
 
+    /// Without the helper the window cannot know what runs, so it does not say "stopped" while the address still answers.
     private func health(_ body: @escaping (HelperProtocol, @escaping (Data) -> Void) -> Void) async -> Health {
-        (try? JSONDecoder().decode(Health.self, from: await call(Data(), body)))
-            ?? Health(running: false, reason: String(localized: "Its helper does not answer."))
+        if let health = try? JSONDecoder().decode(Health.self, from: await call(Data(), body)) { return health }
+        return await addressAnswers() ? Health(running: false, reason: String(localized: "Its helper does not answer."), unsure: true)
+            : Health(running: false, reason: String(localized: "Its helper does not answer."))
+    }
+
+    private func addressAnswers() async -> Bool {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.connectionProxyDictionary = [:]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        guard let url = URL(string: "http://\(Place.address)/") else { return false }
+        return (try? await session.data(for: URLRequest(url: url, timeoutInterval: 2)).1) != nil
     }
 }

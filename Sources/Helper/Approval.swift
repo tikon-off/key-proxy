@@ -17,10 +17,13 @@ func question(for change: Change, among services: [Service]) -> String {
         guard let s, let ours = s.ours, s.isElsewhere else { return "" }
         return "Not the usual address of \(ours.title): the key will be sent to \(s.target).\n"
     }
+    func open(_ s: Service?) -> String {
+        guard let s else { return "" }
+        return s.paths.isEmpty ? " Everything the key allows is open." : s.opensMore ? " More is open than usual." : ""
+    }
     switch change {
     case let .add(s, key, t):
-        let open = s.paths.isEmpty ? " Everything the key allows is open." : s.opensMore ? " More is open than usual." : ""
-        return elsewhere(s) + "Add “\(s.title)” and switch it on \(term(t)).\n\(goes(key.isEmpty ? nil : Rules.last4(of: key), s))\(open)"
+        return elsewhere(s) + "Add “\(s.title)” and switch it on \(term(t)).\n\(goes(key.isEmpty ? nil : Rules.last4(of: key), s))\(open(s))"
     case let .replace(id, key) where key.isEmpty:
         return "Remove the key of “\(service(id)?.title ?? id)” \(service(id)?.dots ?? "").\n\(goes(nil, service(id)))"
     case let .replace(id, key):
@@ -31,7 +34,7 @@ func question(for change: Change, among services: [Service]) -> String {
         return "Delete the key of “\(service(id)?.title ?? id)” \(service(id)?.dots ?? "").\nAgents lose access to the service at once."
     case let .switchOn(id, t):
         let s = service(id)
-        return "Switch on “\(s?.title ?? id)” \(term(t)).\n\(goes(s?.last4, s))"
+        return "Switch on “\(s?.title ?? id)” \(term(t)).\n\(goes(s?.last4, s))\(open(s))"
     }
 }
 

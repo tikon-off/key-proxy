@@ -34,11 +34,18 @@ private func checkPlace(_ next: String) throws {
     if lists.range(of: "\n [0-9]+: ", options: .regularExpression) != nil { throw Failure("the program's files have an access list (ACL)") }
 }
 
-/// Runs from the unpacked package, /Library/KeyProxy/next. Until the new service answers, the old one can come back.
+/// The folders a package is unpacked into: a new next.<random> each time, or "next" of the versions before 0.3.1.
+private func isUnpacked(_ name: String) -> Bool { name == "next" || name.hasPrefix("next.") }
+
+/// Runs from the unpacked package, a folder in /Library/KeyProxy. Until the new service answers, the old one can come back.
 func install() throws {
-    let files = FileManager.default, dir = Place.dir, next = "\(dir)/next", service = "\(daemons)/\(label).plist"
+    let files = FileManager.default, dir = Place.dir, service = "\(daemons)/\(label).plist"
+    let next = (CommandLine.arguments[0] as NSString).deletingLastPathComponent
     guard getuid() == 0, let user = ProcessInfo.processInfo.environment["SUDO_UID"], user != "0" else {
         throw Failure("run this command with sudo from your own account")
+    }
+    guard (next as NSString).deletingLastPathComponent == dir, isUnpacked((next as NSString).lastPathComponent) else {
+        throw Failure("run it as the README says: the helper of the package unpacked in \(dir)")
     }
     umask(0o022)
     try checkPlace(next)
@@ -107,7 +114,8 @@ func install() throws {
         }
         if code != 0 { throw Failure("the key service is running, but \(name) did not start: restart the Mac") }
     }
-    try? files.removeItem(atPath: next)
+    // This package and any left by an installation that stopped half-way, such as one with a wrong sum.
+    for name in (try? files.contentsOfDirectory(atPath: dir)) ?? [] where isUnpacked(name) { try? files.removeItem(atPath: "\(dir)/\(name)") }
     let kept = try store.services().map { "\($0.title) \($0.last4 == nil ? "(no key)" : $0.dots)" }.joined(separator: ", ")
     print("Done: a key icon is in the menu bar. " + (kept.isEmpty ? "No keys yet." : "Keys kept: \(kept)."))
 }
@@ -120,9 +128,10 @@ func uninstall() throws {
     run("/bin/launchctl", "bootout", "system/\(helperLabel)")
     Caddy(store: Store()).stop()
     run("/usr/bin/security", "authorizationdb", "remove", "local.key-proxy.change")
-    for item in ["\(agents)/\(appLabel).plist", "\(daemons)/\(helperLabel).plist", "\(daemons)/\(label).plist", Place.dir] {
-        try? FileManager.default.removeItem(atPath: item)
+    let left = ["\(agents)/\(appLabel).plist", "\(daemons)/\(helperLabel).plist", "\(daemons)/\(label).plist", Place.dir].filter { item in
+        (try? FileManager.default.removeItem(atPath: item)) == nil && FileManager.default.fileExists(atPath: item)
     }
+    guard left.isEmpty else { throw Failure("could not remove \(left.joined(separator: ", ")). Run this command again.") }
     print("The program and the keys are removed. The keys still work at the services: delete them there too.")
     // Last, because macOS may ask the owner in its own window, and that may take any time or end with a no.
     guard accountIDs() != nil else { return }

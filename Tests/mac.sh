@@ -37,9 +37,13 @@ services_here() {
     echo "127.0.0.1 $HOSTS" | sudo tee -a /etc/hosts >/dev/null
 }
 
-install_package() {    # the command from the README
+install_package() {    # the command from the README; with "old", the one of the versions before 0.3.1, whose helper wants it
     local archive=${1:-out/KeyProxy.archive} sum; sum=$(shasum -a 256 "$archive" | cut -d' ' -f1)
-    /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; D=/Library/KeyProxy/next; rm -rf $D; mkdir -p $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < "$archive" 2>&1
+    if [ "$2" = old ]; then
+        /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; D=/Library/KeyProxy/next; rm -rf $D; mkdir -p $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < "$archive" 2>&1
+    else
+        /usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && tar -xf $D/a -C $D && $D/helper install' < "$archive" 2>&1
+    fi
 }
 
 # Root puts the test client in the window's place, so the helper talks to it. The helper itself is the shipped one.
@@ -100,7 +104,7 @@ part_update() {
     sudo mkdir -p $D; sudo tee $D/key-proxy < "$1" >/dev/null; sudo chmod 755 $D/key-proxy
     printf 'sk-ant-old-key-A111\ntvly-old-key-T111\nfc-old-key-F1111\n\n' | sudo $D/key-proxy install >/dev/null
     printf 'own-old-key-W111\n' | sudo $D/key-proxy add gemini https://api.weather.test 'Authorization: Bearer' all >/dev/null
-    install_package "$2" | tail -1
+    install_package "$2" old | tail -1
     python3 tests/upstream.py - $SEEN 8000 & local model=$!; sleep 1
     client_instead_of_window; has "a local model of one's own is added" "$(asked update-1-local $PASSWORD local omlx "" 0 127.0.0.1:8000)" "done, checked: true"
     local before; echo $(( $(date +%s) + 3000 )) | sudo tee $D/on/tavily >/dev/null; echo 0 | sudo tee $D/on/firecrawl >/dev/null
@@ -154,7 +158,7 @@ api.anthropic.com /v1/messages sk-ant-old-key-A111
 api.tavily.com /search tvly-old-key-T111
 api.weather.test /any/path own-old-key-W111"
     has "the list for programs" "$(get /)" '"firecrawl":true'
-    ls $D | grep -xE 'key-proxy|services|next|.*\.old' && no "old files are left" || ok "old files are gone"
+    ls $D | grep -xE 'key-proxy|services|next(\..*)?|.*\.old' && no "old files are left" || ok "old files are gone"
     echo "== an ordinary program tries"
     for file in $D $D/helper $D/caddy "$APP" $D/services.json $D/Caddyfile $D/on/tavily /Library/LaunchDaemons/local.key-proxy.helper.plist; do
         fails "cannot change $file" test -w "$file"
@@ -166,8 +170,11 @@ api.weather.test /any/path own-old-key-W111"
     hasnt "no key in the configuration" "$(cat $D/Caddyfile $D/services.json)" old-key
     echo "== a changed package, then removal"
     local sum=0000
-    said=$(/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; D=/Library/KeyProxy/next; rm -rf $D; mkdir -p $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && echo RUN' < out/KeyProxy.archive 2>&1)
+    said=$(/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; mkdir -p /Library/KeyProxy && D=$(mktemp -d /Library/KeyProxy/next.XXXXXX) && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && echo RUN' < out/KeyProxy.archive 2>&1)
     hasnt "a wrong sum stops the installation" "$said" RUN
+    has "the installed helper does not install itself" "$(sudo $D/helper install 2>&1)" "as the README says"
+    install_package | tail -1
+    ls $D | grep -xE 'next(\..*)?' && no "an unpacked package is left" || ok "the next installation takes away what a wrong sum left"
     has "the removal says what macOS will ask" "$(remove)" "If macOS asks"
     has "and that the account is gone" "$(cat /tmp/removal)" "The account is removed"
     ls -d $D /Library/Launch*/local.key-proxy* 2>/dev/null && no "something is left" || ok "nothing is left"
