@@ -2,7 +2,30 @@
 
 A Mac app that keeps API keys away from AI agents. Agents use a service through a local address; Key Proxy adds the key on the way, so an agent never sees it. You add, replace, delete and switch on keys in one window, and macOS asks for your password each time.
 
-It needs macOS 26 or later and Apple silicon.
+It needs macOS 26 or later and Apple silicon. It is free and open source.
+
+![Adding a key, a service with a refusal, a service switched off, the history](design/tour.gif)
+
+## Why
+
+A coding agent such as Claude Code, Codex or opencode runs as you. It can read `.env` files, shell profiles and config files, and print its environment. A key it can read, it can also write into a log or a commit, or send wherever a prompt injection asks.
+
+With Key Proxy:
+
+- **The agent never holds the key.** It sends requests to `http://127.0.0.1:8091/<service>/...` without one. The keys are in a folder only root can read, and the proxy that adds them runs under its own macOS account, not yours.
+- **Every change needs your macOS password**: adding, replacing, deleting or switching on a key. So an agent cannot quietly add a service of its own or send a key to another address. The password window says exactly what will change.
+- **Only what an agent needs is open.** For a known service that is asking the model or searching, not managing keys or billing. A service can be switched on for 15 minutes or an hour, and switches off by itself.
+- **You see what agents did.** The window lists every request and says who refused one and what to do about it.
+
+It works with Anthropic, OpenAI, Gemini, DeepSeek, Kimi, Mistral, OpenRouter, models on this Mac (Ollama, LM Studio), search services (Tavily, Firecrawl, Brave, Exa), GitHub, and any other service with a key in a header. Claude Code needs only `ANTHROPIC_BASE_URL`.
+
+How it compares:
+
+- **A key in an environment variable or `.env`**: the agent reads it.
+- **A password manager's command line**, such as `op run`: it puts the key into the environment of the command it starts, and that command can read it.
+- **A key proxy that runs as your own user**: it keeps the keys where programs running as you can usually reach them, and an agent is such a program. Key Proxy keeps them under root and changes them only with your password.
+
+The cost is an installer that runs as administrator, and the limits listed next.
 
 ## What it does not protect from
 
