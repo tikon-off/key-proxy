@@ -71,8 +71,9 @@ public final class Model {
         let files = FileManager.default
         if let data = files.contents(atPath: "\(dir)/\(Place.services)"),
            let read = try? JSONDecoder().decode([Service].self, from: data), read != services { services = read }
-        let listed = files.contents(atPath: "\(dir)/\(Place.agents)").flatMap { try? JSONDecoder().decode([Agent].self, from: $0) }
-        if let listed, listed != agents { agents = listed }
+        // As the helper reads it: missing or damaged is none, or the window would show closed what is open.
+        let listed = files.contents(atPath: "\(dir)/\(Place.agents)").flatMap { try? JSONDecoder().decode([Agent].self, from: $0) } ?? []
+        if listed != agents { agents = listed }
         var read: [String: Span] = [:]
         for service in services {
             let path = "\(dir)/\(Place.on)/\(service.id)"

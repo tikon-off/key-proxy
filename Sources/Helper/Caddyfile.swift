@@ -103,7 +103,7 @@ func caddyfile(services: [Service], agents: [Agent] = [], dir: String = Place.di
 private func who(_ words: [String]) -> String {
     let any = "(\(words.joined(separator: "|")))"
     let places = [("kp_token", "X-Subscription-Token", "^\(any)$"), ("kp_key", "X-Api-Key", "^\(any)$"),
-                  ("kp_bearer", "Authorization", "^(?i:bearer)\\s+\(any)$")]
+                  ("kp_bearer", "Authorization", "^(?i:bearer|token)\\s+\(any)$")    // "token": gh and GitHub's libraries]
     let matchers = words.isEmpty ? "" : places.map { name, header, pattern in
         "\t@\(name) header_regexp \(name) \(header) \(pattern)\n\tvars @\(name) kp_agent {re.\(name).1}\n"
     }.joined()

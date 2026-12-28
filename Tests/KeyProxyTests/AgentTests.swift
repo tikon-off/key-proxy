@@ -78,7 +78,7 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
     let agents = [Agent(word: "kea", program: "Codex", closed: ["tavily", "brave"]), Agent(word: "tui", program: "x"),
                   Agent(word: "a\"} respond", program: "x", closed: ["anthropic"])]    // as if somebody else wrote the list
     let text = caddyfile(services: services, agents: agents, dir: "/Library/KeyProxy")
-    for line in ["(who) {", "header_regexp kp_bearer Authorization ^(?i:bearer)\\s+(kea|tui)$", "header_regexp kp_key X-Api-Key ^(kea|tui)$",
+    for line in ["(who) {", "header_regexp kp_bearer Authorization ^(?i:bearer|token)\\s+(kea|tui)$", "header_regexp kp_key X-Api-Key ^(kea|tui)$",
                  "header_regexp kp_token X-Subscription-Token ^(kea|tui)$", "log_append <agent {vars.kp_agent}"] {
         #expect(text.contains(line), "\(line)")
     }
@@ -135,7 +135,7 @@ func caddyTellsAgentsApart() async throws {
 
     let through = "got Bearer SECRET-mine| 200"
     let cases: [(headers: [String], agent: String)] = [
-        (["Authorization: Bearer kea"], "kea"), (["Authorization: bEaReR kea"], "kea"), (["X-Api-Key: kea"], "kea"),
+        (["Authorization: Bearer kea"], "kea"), (["Authorization: bEaReR kea"], "kea"), (["Authorization: token kea"], "kea"), (["X-Api-Key: kea"], "kea"),
         (["X-Subscription-Token: kea"], "kea"), (["Authorization: Bearer kea", "X-Api-Key: tui"], "kea"),
         ([], "unnamed"), (["Authorization: Bearer none"], "unnamed"), (["Authorization: Bearer KEA"], "unnamed"),
         (["Authorization: Bearer kea2"], "unnamed"), (["Authorization: Bearer xkea"], "unnamed"), (["Authorization: kea"], "unnamed"),
