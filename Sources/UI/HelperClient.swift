@@ -41,6 +41,13 @@ public final class HelperClient: Sendable {
 
     public func stopIntercepting(_ id: String) async -> Bool { await call(false) { $0.stopIntercepting(id, reply: $1) } }
 
+    public func agent(_ change: AgentChange) async -> Answer {
+        let request = (try? JSONEncoder().encode(change)) ?? Data()
+        let data = await call(Data()) { $0.agent(request, reply: $1) }
+        return (try? JSONDecoder().decode(Answer.self, from: data))
+            ?? Answer(error: String(localized: "Key Proxy's helper did not answer. Look at what changed and try again."))
+    }
+
     public func health() async -> Health { await health { $0.health(reply: $1) } }
     public func restart() async -> Health { await health { $0.restart(reply: $1) } }
 

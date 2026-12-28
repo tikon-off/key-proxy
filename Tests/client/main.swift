@@ -10,6 +10,10 @@ func service(_ id: String) -> Service {
     return Service(id: Rules.address(from: id), title: id, host: a[5], header: "Authorization: Bearer")
 }
 func term(_ text: String) -> Term { Term(rawValue: Int(text)!)! }
+func agent(_ change: AgentChange) async {
+    let answer = await client.agent(change)
+    print(answer.error.map { "error: \($0)" } ?? "done \(answer.word ?? "")")
+}
 var change: Change?
 switch a[1] {
 case "add": change = .add(service(a[2]), key: a[3], term(a[4]))
@@ -25,6 +29,11 @@ case "replace": change = .replace(id: a[2], key: a[3])
 case "delete": change = .delete(id: a[2])
 case "on": change = .switchOn(id: a[2], term(a[3]))
 case "intercept": change = .intercept(id: a[2])
+case "agent-add": await agent(.add(program: a[2]))
+case "agent-rename": await agent(.rename(a[2], to: a[3]))
+case "agent-delete": await agent(.delete(a[2]))
+case "agent-close": await agent(.allow(a[2], service: a[3], false))
+case "agent-open": await agent(.allow(a[2], service: a[3], true))
 case "stop": print(await client.stopIntercepting(a[2]) ? "stopped" : "refused")
 case "off": print(await client.switchOff(a[2]) ? "off" : "refused")
 case "health": print(await client.health())

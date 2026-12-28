@@ -28,6 +28,65 @@ final class Changes {
         return (try? release(id, services)) != nil
     }
 
+    /// Without a password, see AgentChange. Under the lock, as everything that writes Caddy's configuration.
+    func agent(_ asked: AgentChange) -> Answer {
+        guard lock.try() else { return Answer(error: "Finish the change that is waiting for the password first.") }
+        defer { lock.unlock() }
+        do {
+            let services = try store.services(), old = store.agents()
+            let (new, word) = try changed(old, asked, services)
+            try store.save(new)
+            do { try caddy.apply(services) } catch {
+                try? store.save(old)
+                try? caddy.apply(services)
+                throw error
+            }
+            return Answer(word: word)
+        } catch {
+            return Answer(error: (error as? Failure)?.text ?? "Failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// The list after the change, and the word of the agent added or renamed. Everything asked is checked here.
+    func changed(_ agents: [Agent], _ asked: AgentChange, _ services: [Service]) throws -> ([Agent], String?) {
+        var agents = agents
+        func index(of word: String) throws -> Int {
+            guard let index = agents.firstIndex(where: { $0.word == word }) else { throw Failure("There is no such agent.") }
+            return index
+        }
+        switch asked {
+        case let .add(program):
+            if let problem = Rules.problem(withProgram: program) { throw Failure(problem) }
+            if agents.count >= 200 { throw Failure("There are 200 agents already: delete one first.") }
+            let word = Rules.newWord(among: agents)
+            agents.append(Agent(word: word, program: program))
+            return (agents, word)
+        case let .rename(word, new):
+            let index = try index(of: word)
+            var others = agents
+            others.remove(at: index)
+            if let problem = Rules.problem(withWord: new, among: others) { throw Failure(problem) }
+            agents[index].word = new
+            return (agents, new)
+        case let .delete(word):
+            agents.remove(at: try index(of: word))
+        case let .allow(word, service, open):
+            let index = try index(of: word)
+            guard services.contains(where: { $0.id == service }) else { throw Failure("There is no such service.") }
+            agents[index].closed.removeAll { $0 == service }
+            if !open { agents[index].closed.append(service) }
+        }
+        return (agents, nil)
+    }
+
+    /// A deleted service is closed to no one, so one added later under its name is open again.
+    func forgetClosed(_ id: String) throws {
+        var agents = store.agents()
+        guard agents.contains(where: { $0.closed.contains(id) }) else { return }
+        for index in agents.indices { agents[index].closed.removeAll { $0 == id } }
+        try store.save(agents)
+    }
+
     func perform(_ asked: Change, authorization: Data) -> Answer {
         guard lock.try() else { return Answer(error: "The Mac is already asking for the password for another change.") }
         defer { lock.unlock() }
@@ -140,6 +199,7 @@ final class Changes {
                 throw Failure("The service is off, but its key could not be deleted. Try again.")
             }
             try store.save(rest)
+            try? forgetClosed(id)    // the configuration just written does not name it; a failure here closes too much only
             if !forget(id) { throw Failure("The service is deleted, but its key file could not be removed.") }
             return false
         }

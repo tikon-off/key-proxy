@@ -5,10 +5,11 @@ import Shared
 @MainActor @Observable
 public final class Model {
     public struct Span: Equatable { public var start: Date, end: Int }
-    public enum Page: Equatable { case service(String), history, interception }
-    public enum Sheet: Equatable { case add(Draft), replace(String), delete(String), note(title: String, text: String) }
+    public enum Page: Equatable { case service(String), history, interception, agents }
+    public enum Sheet: Equatable { case add(Draft), replace(String), delete(String), note(title: String, text: String), addAgent, renameAgent(String), deleteAgent(String) }
 
     public var services: [Service] = []
+    public var agents: [Agent] = []
     public var spans: [String: Span] = [:]
     public var history: [Event] = []
     public var health = Health(running: true)
@@ -70,6 +71,9 @@ public final class Model {
         let files = FileManager.default
         if let data = files.contents(atPath: "\(dir)/\(Place.services)"),
            let read = try? JSONDecoder().decode([Service].self, from: data), read != services { services = read }
+        // As the helper reads it: missing or damaged is none, or the window would show closed what is open.
+        let listed = files.contents(atPath: "\(dir)/\(Place.agents)").flatMap { try? JSONDecoder().decode([Agent].self, from: $0) } ?? []
+        if listed != agents { agents = listed }
         var read: [String: Span] = [:]
         for service in services {
             let path = "\(dir)/\(Place.on)/\(service.id)"
@@ -126,6 +130,18 @@ public final class Model {
         error = answer.error
         if case .intercept = change { await checkHealth() }
         return answer.error == nil && !answer.cancelled ? answer : nil
+    }
+
+    /// A change of agents: no password, see AgentChange. True when it is done.
+    @discardableResult
+    public func edit(_ change: AgentChange) async -> Bool {
+        guard let helper, !busy else { return false }
+        busy = true; error = nil
+        let answer = await helper.agent(change)
+        busy = false
+        refresh()
+        error = answer.error
+        return answer.error == nil
     }
 
     /// Around anything for which macOS shows its own dialog.

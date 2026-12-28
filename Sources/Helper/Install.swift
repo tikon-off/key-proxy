@@ -77,7 +77,7 @@ func install() throws {
     let store = Store(owner: ids), caddy = Caddy(store: store)
     let fresh = !files.fileExists(atPath: store.servicesFile)
     try store.takeOverOldFiles()
-    let config = caddyfile(services: try store.services())
+    let config = caddyfile(services: try store.services(), agents: store.agents())
     do { try caddy.check(config, with: "\(next)/caddy") } catch {
         if fresh { unlink(store.servicesFile) }
         throw error

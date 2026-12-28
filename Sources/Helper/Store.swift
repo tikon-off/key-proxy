@@ -24,6 +24,20 @@ struct Store {
         try write(coder.encode(services), to: servicesFile, mode: 0o644)
     }
 
+    var agentsFile: String { "\(dir)/\(Place.agents)" }
+
+    /// No file: no agent was added yet. A damaged one counts as none: what was closed opens, which gives no agent more
+    /// than a program without a word has anyway, while a damaged list must never stop a change such as turning off a catch.
+    func agents() -> [Agent] {
+        guard let data = FileManager.default.contents(atPath: agentsFile) else { return [] }
+        return (try? JSONDecoder().decode([Agent].self, from: data)) ?? []
+    }
+
+    func save(_ agents: [Agent]) throws {
+        let coder = JSONEncoder(); coder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try write(coder.encode(agents), to: agentsFile, mode: 0o644)
+    }
+
     /// Always a new file, closed before the first byte is in it, then renamed over the old one: Caddy, which
     /// reads the file for each request, sees either the old text or the new, and no link is ever followed.
     func write(_ data: Data, to path: String, mode: mode_t, owner: (uid_t, gid_t)? = nil) throws {

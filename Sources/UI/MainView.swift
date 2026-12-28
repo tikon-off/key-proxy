@@ -11,6 +11,7 @@ public struct MainView: View {
             Group {
                 if model.page == .history { HistoryPage(model: model) }
                 else if model.page == .interception { InterceptionPage(model: model) }    // also while stopped: turning off works
+                else if model.page == .agents { AgentsPage(model: model) }    // also while stopped: the words can be copied
                 else if !model.health.running { StoppedPage(model: model) }
                 else if case let .service(id) = model.page, let service = model.services.first(where: { $0.id == id }) {
                     ServicePage(model: model, service: service)
@@ -55,6 +56,7 @@ private struct Sidebar: View {
             Rectangle().fill(Color.line).frame(height: 1).padding(.horizontal, 20).padding(.vertical, 6)
             navigation("History", "clock", .history).padding(.top, 5)
             navigation("Interception", "arrow.triangle.branch", .interception).padding(.top, 2)
+            navigation("Agents", "person.2", .agents).padding(.top, 2)
             Spacer()
             HStack(spacing: 9) {
                 let unsure = model.health.unsure == true
@@ -81,9 +83,9 @@ private struct Sidebar: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 2) { ForEach(model.services) { row($0).id($0.id) } }.padding(.horizontal, 10)
-            }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: min(330, Double(model.services.count) * 49)).fixedSize(horizontal: false, vertical: true)
+            }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: min(292, Double(model.services.count) * 49)).fixedSize(horizontal: false, vertical: true)
                 .focusable(interactions: .edit).focused($inList).focusEffectDisabled()
-                .overlay { Color.clear.padding(.horizontal, 10).ring(inList && model.byKeyboard && (model.page == .history || model.page == .interception), 9) }    // no blue row then
+                .overlay { Color.clear.padding(.horizontal, 10).ring(inList && model.byKeyboard && (model.page == .history || model.page == .interception || model.page == .agents), 9) }    // no blue row then
                 .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                     let ids = model.services.map(\.id), now = ids.firstIndex { model.page == .service($0) } ?? -1
                     let next = now + (press.key == .upArrow ? -1 : 1)
@@ -273,7 +275,7 @@ private struct HistoryPage: View {
                 }
             }
             Rectangle().fill(Color.line).frame(height: 1)
-            Text("No text of requests and no keys are kept here. Which agent asked is not known.").text(13, .regular, .faint).padding(.vertical, 14).padding(.bottom, 8)
+            Text("No text of requests and no keys are kept here. An agent without a word of its own is “unnamed”.").text(13, .regular, .faint).padding(.vertical, 14).padding(.bottom, 8)
         }.padding(.leading, 24).padding(.trailing, 34)
     }
 
@@ -287,17 +289,17 @@ private struct HistoryPage: View {
     private func columns(_ time: Text, _ service: Text, _ action: Text, lines: Int = 1, @ViewBuilder _ result: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 0) {
             time.frame(width: 63, alignment: .leading)
-            service.lineLimit(lines).padding(.trailing, 8).frame(width: 99, alignment: .leading)
-            action.lineLimit(2).truncationMode(.middle).padding(.trailing, 10).frame(width: 141, alignment: .leading)
+            service.lineLimit(lines).padding(.trailing, 8).frame(width: 113, alignment: .leading)
+            action.lineLimit(2).truncationMode(.middle).padding(.trailing, 10).frame(width: 131, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) { result() }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func row(_ event: Event) -> some View {
         let name = Text(model.title(event.service)).fontWeight(.semibold)
-        let mark = Text(event.ownSignIn ? "caught, own sign-in" : "caught").foregroundStyle(Color.faint)
+        let mark = event.mark.map { Text(verbatim: $0).font(.system(size: 12)).foregroundStyle(Color.faint) }
         return columns(Text(Words.date(event.time, "HH:mm")).foregroundStyle(Color.faint).monospacedDigit(),
-                       event.caught ? Text("\(name)\n\(mark)") : name, Text(model.action(event)), lines: event.caught ? 2 : 1) {
+                       mark.map { Text("\(name)\n\($0)") } ?? name, Text(model.action(event)), lines: mark == nil ? 1 : 4) {
             if let refusal = model.refusal(event) {
                 Text(refusal.who).fontWeight(.semibold).foregroundStyle(Color.redInk)
                 Text(refusal.why)

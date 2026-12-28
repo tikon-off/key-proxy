@@ -121,6 +121,12 @@ Key files and added services stay, switched on until switched off, as now. The l
 ## Version 0.4.1
 - **Claude Code on a subscription keeps working while api.anthropic.com is caught.** A request that carries the subscription's own token goes on as it came, on any path and while the service is off; the key goes only to programs without a sign-in of their own. History marks such a request. Key Proxy itself never signs in with a subscription: Anthropic permits subscription tokens only in its own apps.
 
+## Version 0.5.0
+- **A word per agent.** A page "Agents" gives each program a word to send in place of a key: a New Zealand bird, picked at random among the unused ones, which the owner may rename. History shows who asked, and a service with a key can be closed to one agent.
+- **No password for agents.** An unknown program passes as "unnamed" with everything a service allows, so no setting of an agent grants more than that. The words are not secrets and not a boundary; `/Library/KeyProxy/agents.json` is readable by all and written only by the helper.
+- **The word is the injection boundary.** It goes into Caddy's configuration, so only small Latin letters, digits and hyphens are accepted, checked by the helper and again when the configuration is written.
+- **After an attack of a separate agent:** a word after `token` (as gh sends it) is known too; a damaged list of agents counts as none, in the helper and in the window, so it never stops turning off a catch. Left: a new agent may get the word of a deleted one.
+- **No header value reaches the log.** Caddy takes a word from a header only if it is a word of the list; a caller of a caught host may carry a real key there.
+
 ## Next
-- **A word per agent.** Each agent gets its own word instead of a key: History shows which agent asked, and a service can be on for one agent and not the others.
 - **Prompt injection.** Everything an agent reads from a search service, and everything it sends to a model, passes here. First a study: which checks exist that run on this Mac without sending text anywhere, how often they are wrong, and what they cost in time; and whether checking what leaves (a key or a file in a search query) does more good than guessing what came in. Caddy cannot read bodies on its own, so a check means a new part in the path of requests.

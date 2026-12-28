@@ -8,6 +8,9 @@ struct SheetView: View {
         case let .add(draft): AddSheet(model: model, draft: draft)
         case let .replace(id): if let s = model.services.first(where: { $0.id == id }) { ReplaceSheet(model: model, service: s) }
         case let .delete(id): if let s = model.services.first(where: { $0.id == id }) { DeleteSheet(model: model, service: s) }
+        case .addAgent: AddAgentSheet(model: model)
+        case let .renameAgent(word): RenameAgentSheet(model: model, word: word)
+        case let .deleteAgent(word): DeleteAgentSheet(model: model, word: word)
         case let .note(title, text):
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).text(17, .semibold)
@@ -27,7 +30,7 @@ private struct Bottom: View {
         VStack(alignment: .leading, spacing: 12) {
             if saysWhy, let error = model.error { Text(error).text(12, .regular, .redInk).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
-                Text(model.busy ? "Waiting and checking…" : asks ? "Needs your password" : "").text(13, .regular, .faint)
+                Text(model.busy ? (asks ? "Waiting and checking…" : "Saving…") : asks ? "Needs your password" : "").text(13, .regular, .faint)
                 Spacer()
                 Button("Cancel") { model.show(nil) }.buttonStyle(Pill()).keyboardShortcut(.cancelAction)
                 Button(title) { Task { await action() } }.buttonStyle(Pill(kind: kind, wide: width != nil)).frame(width: width).keyboardShortcut(.defaultAction).disabled(!ready)
@@ -283,6 +286,74 @@ private struct DeleteSheet: View {
                 else if !model.services.contains(where: { $0.id == service.id }), let error = model.error {
                     model.show(.note(title: String(localized: "Service deleted"), text: error))
                 }
+            }
+        }.padding(24).frame(width: 395)
+    }
+}
+
+private struct AddAgentSheet: View {
+    let model: Model
+    @State private var choice = programs[0]    // "" is another program, typed below
+    @State private var other = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        let program = choice.isEmpty ? other.trimmingCharacters(in: .whitespaces) : choice
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Add Agent").text(17, .semibold)
+                Hint(String(localized: "Which program is it? Key Proxy gives it a word of its own, the name of a New Zealand bird."))
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { ForEach(programs.prefix(3), id: \.self) { button($0, $0) } }
+                HStack(spacing: 8) { ForEach(programs.dropFirst(3), id: \.self) { button($0, $0) }; button("", String(localized: "Other")) }
+                if choice.isEmpty {
+                    TextField("", text: $other, prompt: Text("Its name")).field().focused($typing).onAppear { typing = true }.accessibilityIdentifier("program")
+                }
+            }.disabled(model.busy)
+            Bottom(model: model, title: "Add", kind: .main, ready: !program.isEmpty, asks: false) {
+                if let problem = Rules.problem(withProgram: program) { model.error = problem; return }
+                if await model.edit(.add(program: program)) { model.show(nil) }
+            }
+        }.padding(24).frame(width: 415)
+    }
+
+    private func button(_ value: String, _ title: String) -> some View {
+        Button(title) { choice = value; model.error = nil }.buttonStyle(Pill(kind: choice == value ? .main : .plain, wide: true, height: 31))
+            .accessibilityAddTraits(choice == value ? .isSelected : [])
+    }
+}
+
+private struct RenameAgentSheet: View {
+    let model: Model, word: String
+    @State private var new: String
+    @FocusState private var typing: Bool
+    init(model: Model, word: String) { self.model = model; self.word = word; _new = State(initialValue: word) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Rename \(word)").text(17, .semibold)
+            Labeled(title: "New word") {
+                TextField("", text: $new).field().focused($typing).onAppear { typing = true }.disabled(model.busy).accessibilityIdentifier("word")
+                Hint(String(localized: "An agent set up with “\(word)” becomes “unnamed” until its settings say the new word, and what is closed to it is then open."))
+            }
+            Bottom(model: model, title: "Rename", kind: .main, ready: !new.isEmpty && new != word, asks: false) {
+                if let problem = Rules.problem(withWord: new, among: model.agents.filter { $0.word != word }) { model.error = problem; return }
+                if await model.edit(.rename(word, to: new)) { model.show(nil) }
+            }
+        }.padding(24).frame(width: 415)
+    }
+}
+
+private struct DeleteAgentSheet: View {
+    let model: Model, word: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Delete \(word)?").text(17, .semibold)
+            Text("A program still set up with this word passes as “unnamed”, and can use every service that is switched on, also those closed to \(word).")
+                .text(13).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            Bottom(model: model, title: "Delete", kind: .danger, ready: true, asks: false) {
+                if await model.edit(.delete(word)) { model.show(nil) }
             }
         }.padding(24).frame(width: 395)
     }

@@ -17,7 +17,7 @@ no() { echo "FAIL  $1"; BAD=1; }
 has() { case $2 in *"$3"*) ok "$1" ;; *) no "$1: expected \"$3\", got \"$2\"" ;; esac; }
 hasnt() { case $2 in *"$3"*) no "$1: got \"$2\"" ;; *) ok "$1" ;; esac; }
 front() { lsappinfo front | xargs lsappinfo info -only name | head -1; }
-get() { curl -q -s --noproxy '*' --max-time 10 -w ' %{http_code}' "http://127.0.0.1:8091$1"; }
+get() { curl -q -s --noproxy '*' --max-time 10 -w ' %{http_code}' "http://127.0.0.1:8091$1" "${@:2}"; }
 fails() { local what=$1; shift; if "$@" >/dev/null 2>&1; then no "$what"; else ok "$what"; fi; }
 
 HOSTS="api.anthropic.com api.tavily.com api.firecrawl.dev api.search.brave.com api.openai.com api.mistral.ai api.github.com api.weather.test elsewhere.test"
@@ -291,6 +291,58 @@ api.openai.com /v1/models sk-good-0001Ab12"
     hasnt "no key in the system log" "$(log show --last 10m --predicate 'process == "helper" OR process == "Key Proxy" OR process == "caddy"' 2>/dev/null)" good-00
 }
 
+# A word per agent. None of the agent commands asks for the password: each must answer by itself.
+part_agents() {
+    echo "== agents"
+    pgrep -f tests/upstream.py >/dev/null || services_here    # part_intercept and part_subscription take the stand-ins away
+    install_package | tail -1
+    client_instead_of_window
+    has "add OpenAI" "$(asked agents-openai $PASSWORD add openai sk-good-0001Ab12 0)" "done, checked: true"
+    has "add Firecrawl" "$(asked agents-firecrawl $PASSWORD add firecrawl fc-good-0007Qq77 0)" "checked: true"
+    as() { get "$2" -H "Authorization: Bearer $1"; }    # as <word> <path>
+    local a b; a=$("$APP" agent-add "Claude Code"); b=$("$APP" agent-add Codex)
+    has "add an agent" "$a" "done "; has "and another" "$b" "done "
+    a=${a#done }; b=${b#done }
+    [ -n "$a" ] && [ "$a" != "$b" ] && ok "their words differ: $a, $b" || no "words: $a, $b"
+    has "the list is readable and root's" "$(stat -f '%Sp %Su' $D/agents.json)" "-rw-r--r-- root"
+    fails "an ordinary program cannot change it" test -w $D/agents.json
+    : > $SEEN; has "a word goes through" "$(as $a /openai/v1/models)" 200
+    has "and the real key in its place" "$(cat $SEEN)" "api.openai.com /v1/models sk-good-0001Ab12"
+    has "close OpenAI to the second" "$("$APP" agent-close $b openai)" done
+    has "it is closed to it" "$(as $b /openai/v1/models)" closed_for_agent
+    has "also with the word in X-Api-Key" "$(get /openai/v1/models -H "X-Api-Key: $b")" closed_for_agent
+    has "not to the first" "$(as $a /openai/v1/models)" 200
+    has "nor to an unnamed one" "$(as none /openai/v1/models)" 200
+    has "the rest stays open to it" "$(as $b /firecrawl/v2/search)" 200
+    has "the log names the agent" "$(cat $D/log/key-proxy.log)" "\"agent\":\"$b\""
+    has "and the unknown one as unnamed" "$(tail -3 $D/log/key-proxy.log)" '"agent":"unnamed"'
+    hasnt "no header value in the log" "$(cat $D/log/key-proxy.log)" Bearer
+    hasnt "no key in the log" "$(cat $D/log/key-proxy.log)" good-00
+    has "open it again" "$("$APP" agent-open $b openai)" done
+    has "it goes through" "$(as $b /openai/v1/models)" 200
+    echo "== what the helper refuses"
+    has "a word that would change the configuration" "$("$APP" agent-rename $a 'x) respond')" "error: Word"
+    has "another agent's word" "$("$APP" agent-rename $a $b)" "Another agent has this word"
+    has "a service that is not there" "$("$APP" agent-close $a nobody)" "no such service"
+    cp .build/debug/TestClient /tmp/client; codesign -f -s - -o runtime /tmp/client 2>/dev/null
+    has "another program is refused" "$(/tmp/client agent-add x)" "helper did not answer"
+    echo "== rename, delete of a service, update"
+    has "close before renaming" "$("$APP" agent-close $a openai)" done
+    has "rename" "$("$APP" agent-rename $a my-agent)" "done my-agent"
+    has "still closed under the new word" "$(as my-agent /openai/v1/models)" closed_for_agent
+    has "the old word is unnamed" "$(as $a /openai/v1/models)" 200
+    has "close Firecrawl to the second" "$("$APP" agent-close $b firecrawl)" done
+    has "delete Firecrawl" "$(asked agents-delete $PASSWORD delete firecrawl)" done
+    hasnt "it is closed to nobody any more" "$(cat $D/agents.json)" firecrawl
+    local list; list=$(cat $D/agents.json)
+    install_package | tail -1
+    [ "$list" = "$(cat $D/agents.json)" ] && ok "an update keeps the agents" || no "the agents have changed"
+    has "and their rules" "$(as my-agent /openai/v1/models)" closed_for_agent
+    client_instead_of_window
+    has "delete an agent" "$("$APP" agent-delete my-agent)" done
+    has "its word is unnamed now" "$(as my-agent /openai/v1/models)" 200
+}
+
 part_window() {    # the places are those of the pictures the Render tool draws, on a screen of 1024 by 768
     install_package | tail -1; sleep 4
     local ui='tell application "System Events" to tell process "Key Proxy"' icon
@@ -471,7 +523,7 @@ sudo DevToolsSecurity -enable >/dev/null    # as on a developer's Mac: no passwo
 prepare; [ "${1:-}" = prepare ] && exit
 services_here
 # A step that does not end in 180 seconds is a failed check with its name; then the next one starts.
-declare -ft part_update part_move part_changes part_window part_stranger part_intercept
+declare -ft part_update part_move part_changes part_agents part_window part_stranger part_intercept
 trap 'echo "$BASH_COMMAND" > /tmp/step' DEBUG
 end() { local child; for child in $(pgrep -P $1); do end $child; done; sudo kill -9 $1 2>/dev/null; }
 {   trap - DEBUG; sleep 1; KEEP=" $(pgrep -P $$ | tr '\n' ' ') "
@@ -546,11 +598,12 @@ part_subscription() {
     remove
 }
 
-for part in ${PARTS:-update move changes window intercept trust subscription}; do
+for part in ${PARTS:-update move changes agents window intercept trust subscription}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;
         move) [ -z "${1:-}" ] || part_move "$1" ;;    # the script this program grew out of
         changes) part_changes; remove ;;
+        agents) part_agents; remove ;;
         window) part_window ;;
         stranger) part_stranger ;;
         intercept) part_intercept ;;
