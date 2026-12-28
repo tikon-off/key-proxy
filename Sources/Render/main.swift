@@ -113,9 +113,21 @@ draw("5b-delete-lm-studio") { withLocal($0, "lm-studio", last4: "Tq83"); $0.shee
 draw("6-replace") { $0.sheet = .replace("firecrawl") }
 draw("6b-replaced") { $0.sheet = .note(title: "Key saved", text: "Firecrawl accepted the new key. The old key •••• 9dRt still works at the service: delete it there.") }
 draw("7-history") { $0.page = .history }
+draw("11-interception") { m in
+    m.services[0].intercepts = true; m.services[1].intercepts = true
+    m.trusted = [m.services[1].host]
+    m.health = Health(running: true, catching: true, dns: true)
+    m.page = .interception
+}
 draw("8-empty") { $0.services = []; $0.page = .service("") }
 draw("9-not-running") { $0.health = Health(running: false); $0.stopped = at(14, 31) }
 draw("9b-port-taken") { $0.health = Health(running: false, reason: "Its port is taken by the program “python3”: quit it.") }
+draw("1d-service-caught") { m in
+    var s = known("deepseek")!; s.last4 = "Zz11"; s.added = now; s.intercepts = true
+    m.services.append(s); m.spans["deepseek"] = .init(start: at(14, 14), end: Int(at(15, 14).timeIntervalSince1970)); m.page = .service("deepseek")
+    for n in 0..<3 { var e = Event(time: at(14, 30 - n), service: "deepseek", path: "/chat/completions", status: 402, caught: true); e.id = 200 + n; m.history.insert(e, at: 0) }
+}
+draw("7b-history-caught") { m in m.history[0].caught = true; m.history[1].caught = true; m.page = .history }
 for (suffix, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
     let icons = HStack(spacing: 24) { ForEach([false, true], id: \.self) { Image(nsImage: menuIcon(marked: $0)).foregroundStyle(Color.ink) } }.padding(14)
     let view = NSHostingView(rootView: icons.background(Color.side))

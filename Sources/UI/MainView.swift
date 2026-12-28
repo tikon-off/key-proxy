@@ -10,6 +10,7 @@ public struct MainView: View {
             Sidebar(model: model).frame(width: 245).background(Color.side, in: RoundedRectangle(cornerRadius: 18)).padding(8)
             Group {
                 if model.page == .history { HistoryPage(model: model) }
+                else if model.page == .interception { InterceptionPage(model: model) }    // also while stopped: turning off works
                 else if !model.health.running { StoppedPage(model: model) }
                 else if case let .service(id) = model.page, let service = model.services.first(where: { $0.id == id }) {
                     ServicePage(model: model, service: service)
@@ -52,13 +53,8 @@ private struct Sidebar: View {
                     .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 7).inset(by: 6))
             }.buttonStyle(Bare()).padding(.leading, 12).accessibilityIdentifier("add").disabled(!model.health.running)
             Rectangle().fill(Color.line).frame(height: 1).padding(.horizontal, 20).padding(.vertical, 6)
-            Button { model.page = .history } label: {
-                let chosen = model.page == .history
-                HStack(spacing: 10) { Image(systemName: "clock").font(.system(size: 14)); Text("History").font(.system(size: 13, weight: .medium)); Spacer() }
-                    .foregroundStyle(chosen ? .white : Color.ink).padding(.horizontal, 10).frame(height: 36)
-                    .background(chosen ? Color.blue : .clear, in: RoundedRectangle(cornerRadius: 9)).contentShape(Rectangle())
-                    .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 9))
-            }.buttonStyle(Bare()).padding(.horizontal, 10).padding(.top, 5)
+            navigation("History", "clock", .history).padding(.top, 5)
+            navigation("Interception", "arrow.triangle.branch", .interception).padding(.top, 2)
             Spacer()
             HStack(spacing: 9) {
                 let unsure = model.health.unsure == true
@@ -70,6 +66,16 @@ private struct Sidebar: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    private func navigation(_ title: LocalizedStringKey, _ symbol: String, _ page: Model.Page) -> some View {
+        Button { model.page = page; model.refresh() } label: {
+            let chosen = model.page == page
+            HStack(spacing: 10) { Image(systemName: symbol).font(.system(size: 14)); Text(title).font(.system(size: 13, weight: .medium)); Spacer() }
+                .foregroundStyle(chosen ? .white : Color.ink).padding(.horizontal, 10).frame(height: 36)
+                .background(chosen ? Color.blue : .clear, in: RoundedRectangle(cornerRadius: 9)).contentShape(Rectangle())
+                .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(Bare()).padding(.horizontal, 10)
+    }
+
     /// One stop for the keyboard: the arrows move the choice, and the blue row shows where it is.
     private var list: some View {
         ScrollViewReader { reader in
@@ -77,7 +83,7 @@ private struct Sidebar: View {
                 VStack(spacing: 2) { ForEach(model.services) { row($0).id($0.id) } }.padding(.horizontal, 10)
             }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: min(330, Double(model.services.count) * 49)).fixedSize(horizontal: false, vertical: true)
                 .focusable(interactions: .edit).focused($inList).focusEffectDisabled()
-                .overlay { Color.clear.padding(.horizontal, 10).ring(inList && model.byKeyboard && model.page == .history, 9) }    // no blue row then
+                .overlay { Color.clear.padding(.horizontal, 10).ring(inList && model.byKeyboard && (model.page == .history || model.page == .interception), 9) }    // no blue row then
                 .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                     let ids = model.services.map(\.id), now = ids.firstIndex { model.page == .service($0) } ?? -1
                     let next = now + (press.key == .upArrow ? -1 : 1)
@@ -114,9 +120,24 @@ private struct Sidebar: View {
     }
 }
 
+/// Copies a text and shows a tick for a moment.
+struct CopyButton: View {
+    let model: Model, text: String, help: LocalizedStringKey
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            model.copy(text); copied = true
+            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 10, weight: .medium))
+                .foregroundStyle(copied ? Color.green : Color.blueInk).frame(width: 14, height: 14).contentShape(Rectangle())
+        }.buttonStyle(Bare()).help(help).accessibilityLabel(help).accessibilityIdentifier("copy")
+    }
+}
+
 private struct ServicePage: View {
     let model: Model, service: Service
-    @State private var copied: String?    // the address just copied, shown with a tick for a moment
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,6 +150,11 @@ private struct ServicePage: View {
                     let base = service.base ?? service.ours?.base ?? "", claude = service.claude ?? (service.isElsewhere ? nil : service.ours?.claude)
                     address(base).help("Agents reach the service at this address")
                     if let claude, claude != base { address(claude, "  for Claude Code") }
+                    if service.intercepts == true {
+                        Button { model.page = .interception; model.refresh() } label: {
+                            Text("Caught for every program on this Mac").text(11, .medium, .blueInk)
+                        }.buttonStyle(Bare()).padding(.top, 2).accessibilityIdentifier("caught")
+                    }
                 }
             }.padding(.top, 24).padding(.bottom, 18)
             term.padding(18).background(Color.card, in: RoundedRectangle(cornerRadius: 13))
@@ -160,13 +186,7 @@ private struct ServicePage: View {
         let url = "http://\(Place.address)/\(service.id)\(base)"
         return HStack(spacing: 5) {
             (Text(verbatim: url) + Text(note)).text(11, .regular, .faint).textSelection(.enabled)
-            Button {
-                model.copy(url); copied = url
-                Task { try? await Task.sleep(for: .seconds(1.5)); if copied == url { copied = nil } }
-            } label: {
-                Image(systemName: copied == url ? "checkmark" : "doc.on.doc").font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(copied == url ? Color.green : Color.blueInk).frame(width: 14, height: 14).contentShape(Rectangle())
-            }.buttonStyle(Bare()).help("Copy the address").accessibilityLabel("Copy the address").accessibilityIdentifier("copy")
+            CopyButton(model: model, text: url, help: "Copy the address")
         }
     }
 
@@ -264,18 +284,20 @@ private struct HistoryPage: View {
         }.buttonStyle(Bare()).accessibilityAddTraits(model.onlyRefusals == value ? .isSelected : [])
     }
 
-    private func columns(_ time: Text, _ service: Text, _ action: Text, @ViewBuilder _ result: () -> some View) -> some View {
+    private func columns(_ time: Text, _ service: Text, _ action: Text, lines: Int = 1, @ViewBuilder _ result: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 0) {
             time.frame(width: 63, alignment: .leading)
-            service.lineLimit(1).padding(.trailing, 8).frame(width: 99, alignment: .leading)
+            service.lineLimit(lines).padding(.trailing, 8).frame(width: 99, alignment: .leading)
             action.lineLimit(2).truncationMode(.middle).padding(.trailing, 10).frame(width: 141, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) { result() }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func row(_ event: Event) -> some View {
-        columns(Text(Words.date(event.time, "HH:mm")).foregroundStyle(Color.faint).monospacedDigit(),
-                Text(model.title(event.service)).fontWeight(.semibold), Text(model.action(event))) {
+        let name = Text(model.title(event.service)).fontWeight(.semibold)
+        let mark = Text("caught").foregroundStyle(Color.faint)
+        return columns(Text(Words.date(event.time, "HH:mm")).foregroundStyle(Color.faint).monospacedDigit(),
+                       event.caught ? Text("\(name)\n\(mark)") : name, Text(model.action(event)), lines: event.caught ? 2 : 1) {
             if let refusal = model.refusal(event) {
                 Text(refusal.who).fontWeight(.semibold).foregroundStyle(Color.redInk)
                 Text(refusal.why)

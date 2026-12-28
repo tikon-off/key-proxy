@@ -5,7 +5,7 @@ import Shared
 @MainActor @Observable
 public final class Model {
     public struct Span: Equatable { public var start: Date, end: Int }
-    public enum Page: Equatable { case service(String), history }
+    public enum Page: Equatable { case service(String), history, interception }
     public enum Sheet: Equatable { case add(Draft), replace(String), delete(String), note(title: String, text: String) }
 
     public var services: [Service] = []
@@ -20,6 +20,8 @@ public final class Model {
     public var busy = false
     public var byKeyboard = false        // the owner last moved with Tab or an arrow, not with the mouse: only then frames are drawn
     public var error: String?
+    public var trusted: Set<String> = []    // caught hosts whose certificate macOS accepts
+    var leftovers: [Trust.Leftover] = []    // trusted certificates of ours that no host uses
     public var seen = Date()             // refusals up to here have been shown
     public var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String    // none outside the app
 
@@ -79,6 +81,14 @@ public final class Model {
         let stamp = ["log", Place.log].map { (try? files.attributesOfItem(atPath: "\(dir)/\($0)"))?[.modificationDate] as? Date }
         if stamp != logStamp { logStamp = stamp; history = readHistory(dir: dir) }
         if case let .service(id) = page, !services.contains(where: { $0.id == id }) { selectFirst() }
+        if page == .interception && helper != nil { readTrust() }    // pictures of the window set their own
+    }
+
+    private func readTrust() {
+        let hosts = services.caught.map(\.host), now = Set(hosts.filter { Trust.isTrusted($0, dir: dir) })
+        if now != trusted { trusted = now }
+        let left = Trust.leftovers(caught: hosts, dir: dir)
+        if left.map(\.id) != leftovers.map(\.id) { leftovers = left }
     }
 
     public func checkHealth() async {
@@ -112,18 +122,51 @@ public final class Model {
     @discardableResult
     public func make(_ change: Change) async -> Answer? {
         guard let helper, !busy else { return nil }
+        let answer = await whileMacOSAsks { await helper.change(change) }
+        error = answer.error
+        if case .intercept = change { await checkHealth() }
+        return answer.error == nil && !answer.cancelled ? answer : nil
+    }
+
+    /// Around anything for which macOS shows its own dialog.
+    private func whileMacOSAsks<T: Sendable>(_ work: () async -> T) async -> T {
         busy = true; error = nil
         // Or the window of macOS would open without the keyboard, and the password would be typed into ours.
         let asked = NSApp?.keyWindow.map { $0.sheetParent ?? $0 }
         for window in NSApp?.windows ?? [] { window.makeFirstResponder(nil) }
         NSApp?.yieldActivation(toApplicationWithBundleIdentifier: "com.apple.SecurityAgent")
-        let answer = await helper.change(change)
+        let answer = await work()
         asked?.orderFrontRegardless()    // macOS brings back another program, not ours
         NSApp?.activate(ignoringOtherApps: true)
         busy = false
         refresh()
-        error = answer.error
-        return answer.error == nil && !answer.cancelled ? answer : nil
+        return answer
+    }
+
+    public func trust(_ host: String) async {
+        guard !busy else { return }
+        let dir = dir    // off the main thread: the call returns only when the owner has answered
+        error = await whileMacOSAsks { await Task.detached { Trust.add(host, dir: dir) }.value }
+    }
+
+    func remove(_ leftover: Trust.Leftover) async {
+        guard !busy else { return }
+        let certificate = leftover.id, host = leftover.host
+        error = await whileMacOSAsks {
+            await Task.detached {
+                SecCertificateCreateWithData(nil, certificate as CFData).flatMap { Trust.remove(Trust.Leftover(host: host, certificate: $0)) }
+            }.value
+        }
+    }
+
+    public func stopIntercepting(_ id: String) async {
+        guard let helper, !busy else { return }
+        busy = true; error = nil
+        let done = await helper.stopIntercepting(id)
+        busy = false
+        refresh()
+        error = done ? nil : String(localized: "Could not stop catching it. Try again.")
+        await checkHealth()
     }
 
     public func switchOff(_ id: String) async {

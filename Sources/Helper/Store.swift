@@ -7,6 +7,8 @@ struct Failure: Error { let text: String; init(_ text: String) { self.text = tex
 struct Store {
     var dir = Place.dir
     var owner: (uid_t, gid_t)?    // Caddy's account, which reads the keys; nil in tests
+    var resolvers = Place.resolvers
+    var systemRoots = "/etc/ssl/cert.pem"
 
     var servicesFile: String { "\(dir)/\(Place.services)" }
     func keyFile(_ id: String) -> String { "\(dir)/private/\(id).key" }

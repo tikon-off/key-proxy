@@ -39,6 +39,8 @@ public final class HelperClient: Sendable {
 
     public func switchOff(_ id: String) async -> Bool { await call(false) { $0.switchOff(id, reply: $1) } }
 
+    public func stopIntercepting(_ id: String) async -> Bool { await call(false) { $0.stopIntercepting(id, reply: $1) } }
+
     public func health() async -> Health { await health { $0.health(reply: $1) } }
     public func restart() async -> Health { await health { $0.restart(reply: $1) } }
 

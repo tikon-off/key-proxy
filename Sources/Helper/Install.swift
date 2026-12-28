@@ -2,7 +2,7 @@ import Foundation
 import Shared
 
 private let daemons = "/Library/LaunchDaemons", agents = "/Library/LaunchAgents"
-private let helperLabel = Place.helper, appLabel = "local.key-proxy.app"
+private let helperLabel = Place.helper, appLabel = "local.key-proxy.app", dnsLabel = "local.key-proxy.dns"
 private let app = "Key Proxy.app"
 
 private func plist(_ label: String, _ program: [String], _ more: [String: Any]) -> Data {
@@ -51,10 +51,16 @@ func install() throws {
     try checkPlace(next)
     try createAccount()
     guard let ids = accountIDs() else { throw Failure("there is no account \(account)") }
-    for (name, mode, owner) in [("log", 0o755, ids.0), ("private", 0o700, ids.0), (Place.on, 0o755, 0)] {
+    let admin: gid_t = 80    // the log is for administrators, who read History; other accounts have no business in it
+    for (name, mode, owner, group) in [("log", 0o750, ids.0, admin), ("private", 0o700, ids.0, 0), (Place.on, 0o755, 0, 0),
+                                       (Place.authority, 0o700, 0, 0), (Place.certificates, 0o755, 0, 0)] {
         let folder = "\(dir)/\(name)"
         if mkdir(folder, mode_t(mode) & 0o700) != 0 && errno != EEXIST { throw Failure("could not create \(folder)") }
-        guard lchown(folder, owner, 0) == 0, chmod(folder, mode_t(mode)) == 0 else { throw Failure("could not lock \(folder)") }
+        guard lchown(folder, owner, group) == 0, chmod(folder, mode_t(mode)) == 0 else { throw Failure("could not lock \(folder)") }
+    }
+    for name in (try? files.contentsOfDirectory(atPath: "\(dir)/log")) ?? [] {    // written when every account could read them
+        let path = "\(dir)/log/\(name)"
+        guard lchown(path, ids.0, admin) == 0, lchmod(path, 0o640) == 0 else { throw Failure("could not lock \(path)") }
     }
 
     let store = Store(owner: ids), caddy = Caddy(store: store)
@@ -66,10 +72,12 @@ func install() throws {
         throw error
     }
 
-    // Keep the old service whole, switch over, and go back if the new one does not answer.
-    let parts = ["\(dir)/caddy", "\(dir)/Caddyfile", service]
+    // Keep the old service whole, switch over, and go back if the new one does not answer. The new service is
+    // started by the helper, so that moves with it; the script before 0.1.0 had none.
+    let parts = ["\(dir)/caddy", "\(dir)/Caddyfile", service], helper = "\(dir)/helper"
     let hadOld = parts.allSatisfy { files.fileExists(atPath: $0) }
-    for part in parts where hadOld {
+    let kept = hadOld ? parts + (files.fileExists(atPath: helper) ? [helper] : []) : []
+    for part in kept {
         unlink(part + ".old")
         guard link(part, part + ".old") == 0 else { throw Failure("could not keep the earlier version") }
     }
@@ -77,9 +85,9 @@ func install() throws {
     caddy.stop()
     do {
         guard rename("\(next)/caddy", "\(dir)/caddy") == 0 else { throw Failure("Could not install Caddy.") }
+        guard rename("\(next)/helper", helper) == 0 else { throw Failure("Could not install the helper.") }
         try store.write(Data(config.utf8), to: "\(dir)/Caddyfile", mode: 0o644)
-        try store.write(plist(label, ["\(dir)/caddy", "run", "--config", "\(dir)/Caddyfile"], ["UserName": account, "KeepAlive": true]),
-                        to: service, mode: 0o644)
+        try store.write(plist(label, [helper, "serve"], ["KeepAlive": true]), to: service, mode: 0o644)    // root: see serve()
         if !caddy.start(expecting: caddy.revision(in: config)) {
             throw Failure(caddy.health().reason ?? "The new service did not start.")
         }
@@ -87,26 +95,29 @@ func install() throws {
         let reason = (error as? Failure)?.text ?? error.localizedDescription
         guard hadOld else { throw Failure("\(reason) The service is not running. Install again later: the keys are kept.") }
         caddy.stop()
-        for part in parts { rename(part + ".old", part) }
+        for part in kept { rename(part + ".old", part) }
+        if !kept.contains(helper) { unlink(helper) }
         if fresh { unlink(store.servicesFile) }
         let back = caddy.start(expecting: nil)
         throw Failure("\(reason) The earlier version is back, " + (back ? "and it is running." : "but it is STOPPED.") + " Install again later: the keys are kept.")
     }
 
-    for part in parts { unlink(part + ".old") }
+    for part in kept { unlink(part + ".old") }
     for old in ["\(dir)/private/key", "\(dir)/services", "\(dir)/key-proxy"] { unlink(old) }
 
-    // The helper and the window. Their old copies are moved away whole, never written into.
+    // The window and the two other services. The old window is moved away whole, never written into.
     run("/bin/launchctl", "bootout", "gui/\(user)/\(appLabel)")
     run("/bin/launchctl", "bootout", "system/\(helperLabel)")
-    guard rename("\(next)/helper", "\(dir)/helper") == 0 else { throw Failure("could not install the helper") }
+    run("/bin/launchctl", "bootout", "system/\(dnsLabel)")
     try? files.removeItem(atPath: "\(dir)/\(app)")
     guard rename("\(next)/\(app)", "\(dir)/\(app)") == 0 else { throw Failure("could not install the app") }
     try store.write(plist(helperLabel, ["\(dir)/helper"], ["MachServices": [helperLabel: true], "RunAtLoad": false]),
                     to: "\(daemons)/\(helperLabel).plist", mode: 0o644)
+    try store.write(plist(dnsLabel, ["\(dir)/helper", "dns"], ["UserName": "nobody", "KeepAlive": true]),
+                    to: "\(daemons)/\(dnsLabel).plist", mode: 0o644)
     try store.write(plist(appLabel, ["\(dir)/\(app)/Contents/MacOS/Key Proxy"], ["KeepAlive": true, "ProcessType": "Interactive"]),
                     to: "\(agents)/\(appLabel).plist", mode: 0o644)
-    for (domain, folder, name) in [("system", daemons, helperLabel), ("gui/\(user)", agents, appLabel)] {
+    for (domain, folder, name) in [("system", daemons, helperLabel), ("system", daemons, dnsLabel), ("gui/\(user)", agents, appLabel)] {
         var code: Int32 = -1    // launchd may still be putting the old one away
         for _ in 0..<25 where code != 0 {
             code = run("/bin/launchctl", "bootstrap", domain, "\(folder)/\(name).plist").code
@@ -116,8 +127,20 @@ func install() throws {
     }
     // This package and any left by an installation that stopped half-way, such as one with a wrong sum.
     for name in (try? files.contentsOfDirectory(atPath: dir)) ?? [] where isUnpacked(name) { try? files.removeItem(atPath: "\(dir)/\(name)") }
-    let kept = try store.services().map { "\($0.title) \($0.last4 == nil ? "(no key)" : $0.dots)" }.joined(separator: ", ")
-    print("Done: a key icon is in the menu bar. " + (kept.isEmpty ? "No keys yet." : "Keys kept: \(kept)."))
+    let keys = try store.services().map { "\($0.title) \($0.last4 == nil ? "(no key)" : $0.dots)" }.joined(separator: ", ")
+    print("Done: a key icon is in the menu bar. " + (keys.isEmpty ? "No keys yet." : "Keys kept: \(keys)."))
+}
+
+/// Gives every name back and tries to take our certificates out of the keychain. True if macOS still knows any.
+private func stopCatching(_ store: Store) -> Bool {
+    for host in (try? FileManager.default.contentsOfDirectory(atPath: store.resolvers)) ?? [] { store.unredirect(host) }
+    store.flushNames()
+    let folder = "\(store.dir)/\(Place.certificates)"
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix("-ca.pem") {
+        if let print = store.fingerprint(of: String(name.dropLast("-ca.pem".count))) { removeFromKeychain(print) }
+    }
+    return run("/usr/bin/security", "find-certificate", "-c", "Key Proxy ", "/Library/Keychains/System.keychain").code == 0
+        || run("/usr/bin/security", "dump-trust-settings", "-d").text.contains("Key Proxy ")
 }
 
 func uninstall() throws {
@@ -126,13 +149,19 @@ func uninstall() throws {
         run("/bin/launchctl", "bootout", "gui/\(user)/\(appLabel)")
     }
     run("/bin/launchctl", "bootout", "system/\(helperLabel)")
+    run("/bin/launchctl", "bootout", "system/\(dnsLabel)")
+    let inKeychain = stopCatching(Store())
     Caddy(store: Store()).stop()
     run("/usr/bin/security", "authorizationdb", "remove", "local.key-proxy.change")
-    let left = ["\(agents)/\(appLabel).plist", "\(daemons)/\(helperLabel).plist", "\(daemons)/\(label).plist", Place.dir].filter { item in
+    let left = ["\(agents)/\(appLabel).plist", "\(daemons)/\(helperLabel).plist", "\(daemons)/\(dnsLabel).plist",
+                "\(daemons)/\(label).plist", Place.dir].filter { item in
         (try? FileManager.default.removeItem(atPath: item)) == nil && FileManager.default.fileExists(atPath: item)
     }
     guard left.isEmpty else { throw Failure("could not remove \(left.joined(separator: ", ")). Run this command again; if it is gone, install Key Proxy again and then remove it.") }
     print("The program and the keys are removed. The keys still work at the services: delete them there too.")
+    if inKeychain {
+        print("macOS may still list certificates named “Key Proxy …” in Keychain Access. Their keys are destroyed, so they can sign nothing; you may delete them there.")
+    }
     // Last, because macOS may ask the owner in its own window, and that may take any time or end with a no.
     guard accountIDs() != nil else { return }
     print("An empty service account, \(account), is left. If macOS asks whether Terminal may administer the computer, that is its removal. You may refuse.")

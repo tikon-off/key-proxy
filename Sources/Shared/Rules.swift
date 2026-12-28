@@ -4,6 +4,14 @@ private func fits(_ text: String, _ pattern: String) -> Bool {
     text.range(of: "\\A(?:\(pattern))\\z", options: .regularExpression) != nil
 }
 
+extension [Service] {
+    /// The services whose host is caught, one for each host. The host becomes a file name, so it is checked again.
+    public var caught: [Service] {
+        var hosts = Set<String>()
+        return filter { $0.intercepts == true && !$0.isLocal && Rules.isHostName($0.host) && hosts.insert($0.host).inserted }
+    }
+}
+
 /// The checks for everything typed. The window uses them for its hints, the helper to decide.
 public enum Rules {
     /// "Weather in Paris" becomes "weather-in-paris".
@@ -59,6 +67,23 @@ public enum Rules {
         }
         guard s.paths.count <= 50, s.paths.allSatisfy({ fits($0, "/[A-Za-z0-9._/-]{0,200}") }) else {
             return String(localized: "Open paths must look like /v1/search, separated by spaces.")
+        }
+        return nil
+    }
+
+    /// A name with dots, safe as a file name; not an address in numbers, which no certificate name covers.
+    public static func isHostName(_ host: String) -> Bool {
+        host.count <= 60 && fits(host, #"[a-z0-9-]+(\.[a-z0-9-]+)+"#) && !fits(host, "[0-9.]+")
+    }
+
+    /// Why this service cannot be caught for every program on this Mac, or nil.
+    public static func problem(catching s: Service, among services: [Service]) -> String? {
+        if s.isLocal { return String(localized: "A model on this Mac cannot be caught.") }
+        if s.host.contains(":") { return String(localized: "An address with a port cannot be caught.") }
+        if !isHostName(s.host) { return String(localized: "Only an address like api.example.com can be caught.") }
+        if !s.isReady { return String(localized: "The service has no key.") }
+        if let other = services.first(where: { $0.id != s.id && $0.intercepts == true && $0.host == s.host }) {
+            return String(localized: "“\(other.title)” already catches \(s.host).")
         }
         return nil
     }

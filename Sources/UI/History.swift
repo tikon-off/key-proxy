@@ -11,24 +11,27 @@ public struct Event: Identifiable, Equatable, Sendable {
     public var status: Int
     public var seconds: Double
     public var refused: String?     // key-proxy itself refused, and why
+    public var caught: Bool         // it came to the service's own address, not to ours
 
     public init(time: Date, service: String?, method: String = "GET", path: String, status: Int = 200,
-                seconds: Double = 1, refused: String? = nil) {
+                seconds: Double = 1, refused: String? = nil, caught: Bool = false) {
         self.time = time; self.service = service; self.method = method; self.path = path
-        self.status = status; self.seconds = seconds; self.refused = refused
+        self.status = status; self.seconds = seconds; self.refused = refused; self.caught = caught
     }
 
     public var isRefusal: Bool { refused != nil || status >= 400 }
 
     init?(line: Substring) {
+        struct Present: Decodable { init(from decoder: Decoder) {} }    // the field is there, whatever it holds
         struct Line: Decodable {
             var ts: String, status: Int?, duration: Double?, service: String?, method: String?, path: String?, refused: String?
+            var intercepted: Present?
         }
         guard let line = try? JSONDecoder().decode(Line.self, from: Data(line.utf8)), let status = line.status,
               let path = line.path, let time = Self.time.date(from: line.ts), line.service != nil || line.refused != nil
         else { return nil }
         self.init(time: time, service: line.service, method: line.method ?? "", path: path, status: status,
-                  seconds: line.duration ?? 0, refused: line.refused)
+                  seconds: line.duration ?? 0, refused: line.refused, caught: line.intercepted != nil)
     }
 
     private static let time: DateFormatter = {

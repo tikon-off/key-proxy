@@ -108,7 +108,13 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **Copy an address with one click.** Each address on a service's page has a button that copies it, to paste into an agent's or an app's settings.
 - **Install with a short command.** Each release carries install.sh; the README gives one command that runs the latest one.
 
+## Version 0.4.0
+- **Catch for every program.** A service can be caught: its name leads to this Mac, a certificate of an authority limited to that one name serves it, and its rules and key apply as at the local address. A page “Interception” lists what is caught, whether macOS trusts the certificate, and what Node and Python need.
+- **Caddy starts through the helper,** which opens port 443 as root, hands the sockets over and becomes `_keyproxy`. A third service, under `nobody`, answers for the caught names.
+- **Turning it off needs no password:** it only takes away. Trust is given by the owner in macOS's own window; a root service cannot ask for it.
+- **A new key of a caught host** is checked at the address the name servers give, or the check would reach Key Proxy and its old key.
+- **Also:** “Start Again” no longer runs in the middle of a change; the log is readable by administrators only; a key file that cannot be removed is reported.
+
 ## Next
-- **0.4.0, interception.** A service can be caught for every program on this Mac: its name answers with this Mac, a certificate valid for that name only serves it, and the key is put in as usual. One page beside History lists what is caught, whether macOS trusts the certificates, and what Node and Python need.
 - **A word per agent.** Each agent gets its own word instead of a key: History shows which agent asked, and a service can be on for one agent and not the others.
 - **Prompt injection.** Everything an agent reads from a search service, and everything it sends to a model, passes here. First a study: which checks exist that run on this Mac without sending text anywhere, how often they are wrong, and what they cost in time; and whether checking what leaves (a key or a file in a search query) does more good than guessing what came in. Caddy cannot read bodies on its own, so a check means a new part in the path of requests.

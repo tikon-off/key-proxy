@@ -27,6 +27,7 @@ public struct Service: Codable, Equatable, Identifiable, Sendable {
     public var vendor: String?     // the entry of our own list it was made from, whatever its name and address are now
     public var base: String?       // what stands after the host in the address programs are given: "/api/v1"
     public var claude: String?     // the same for programs that speak Anthropic's format, when they need another one
+    public var intercepts: Bool?   // its host is caught for every program on this Mac; nil means no
 
     public init(id: String, title: String, host: String, header: String = "Authorization: Bearer", paths: [String] = [],
                 last4: String? = nil, added: Date? = nil, kind: Kind? = nil, base: String? = nil, claude: String? = nil) {
@@ -126,6 +127,13 @@ public enum Place {
     public static let services = "services.json"
     public static let on = "on"                           // on/<id>: when the service switches off, in Unix time
     public static let log = "log/key-proxy.log"
+    public static let authority = "authority"             // keys of our certificate authorities, one per caught host
+    public static let certificates = "certificates"       // <host>-ca.pem and <host>.pem
+    public static let bundle = "certificates.pem"         // our authorities alone, for Node
+    public static let fullBundle = "certificates-all.pem" // the system's and ours, for Python and curl
+    public static let intercepted = "intercepted"         // the caught hosts, which the name service answers for
+    public static let resolvers = "/etc/resolver"
+    public static let nameServicePort: UInt16 = 5354
 }
 
 /// "Until switched off" is a date nobody reaches; 0 is off.
@@ -152,6 +160,7 @@ public enum Change: Codable, Sendable {
     case replace(id: String, key: String)    // "" takes the key of a local model away
     case delete(id: String)
     case switchOn(id: String, Term)
+    case intercept(id: String)    // catch its host for every program on this Mac
 }
 
 public struct Answer: Codable, Sendable {
@@ -168,13 +177,21 @@ public struct Health: Codable, Equatable, Sendable {
     public var reason: String?
     /// The helper did not answer, but something answers at Key Proxy's address: services that are on may still be used.
     public var unsure: Bool?
-    public init(running: Bool, reason: String? = nil, unsure: Bool? = nil) { self.running = running; self.reason = reason; self.unsure = unsure }
+    // For the Interception page; nil when nobody looked.
+    public var catching: Bool?      // Key Proxy listens on port 443
+    public var portTaken: String?   // the name of another program that does
+    public var dns: Bool?           // the name service of Key Proxy runs
+    public init(running: Bool, reason: String? = nil, unsure: Bool? = nil, catching: Bool? = nil, portTaken: String? = nil, dns: Bool? = nil) {
+        self.running = running; self.reason = reason; self.unsure = unsure
+        self.catching = catching; self.portTaken = portTaken; self.dns = dns
+    }
 }
 
 @objc public protocol HelperProtocol {
     /// `change` is a Change and the answer an Answer, both JSON; `authorization` is where to show the password window.
     func change(_ change: Data, authorization: Data, reply: @escaping (Data) -> Void)
     func switchOff(_ id: String, reply: @escaping (Bool) -> Void)
+    func stopIntercepting(_ id: String, reply: @escaping (Bool) -> Void)    // no password: it only takes away
     func health(reply: @escaping (Data) -> Void)
     func restart(reply: @escaping (Data) -> Void)
 }

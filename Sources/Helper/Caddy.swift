@@ -4,23 +4,51 @@ import Shared
 let label = "local.key-proxy"
 let account = "_keyproxy"
 
-/// Runs a system program and returns its exit code and everything it printed.
+/// Runs a system program and returns its exit code and everything it printed. `input` is what it reads:
+/// a secret goes that way, because every account can read the arguments of a running program.
 @discardableResult
-func run(_ command: String...) -> (code: Int32, text: String) {
-    let process = Process(), pipe = Pipe()
+func run(_ command: String..., input: String? = nil) -> (code: Int32, text: String) { runAll(command, input: input) }
+
+@discardableResult
+func runAll(_ command: [String], input: String? = nil) -> (code: Int32, text: String) {
+    let process = Process(), pipe = Pipe(), typed = Pipe()
     process.executableURL = URL(fileURLWithPath: command[0])
     process.arguments = Array(command.dropFirst())
     process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/var/empty", "LC_ALL": "C"]
-    process.standardInput = FileHandle.nullDevice
+    process.standardInput = input == nil ? FileHandle.nullDevice : typed
     process.standardOutput = pipe
     process.standardError = pipe
     guard (try? process.run()) != nil else { return (-1, "") }
+    if let input {
+        try? typed.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+        try? typed.fileHandleForWriting.close()
+    }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     return (process.terminationStatus, String(decoding: data, as: UTF8.self))
 }
 
 func accountIDs() -> (uid_t, gid_t)? { getpwnam(account).map { ($0.pointee.pw_uid, $0.pointee.pw_gid) } }
+
+/// Who has a socket open, from what `lsof -FcL` prints: one program after another, a letter before each field.
+func owners(in lsof: String) -> [(user: String, command: String)] {
+    var found: [(user: String, command: String)] = []
+    for field in lsof.split(separator: "\n") {
+        switch field.first {
+        case "p": found.append(("", ""))
+        case "c" where !found.isEmpty: found[found.count - 1].command = String(field.dropFirst())
+        case "L" where !found.isEmpty: found[found.count - 1].user = String(field.dropFirst())
+        default: break
+        }
+    }
+    return found
+}
+
+private func listening(_ which: String...) -> [(user: String, command: String)] {
+    let tcp = which[0].hasPrefix("TCP") ? ["-sTCP:LISTEN"] : []
+    let process = ["/usr/sbin/lsof", "-nP", "-i\(which[0])", "-FcL"] + tcp
+    return owners(in: runAll(process).text)
+}
 
 /// The Caddy that runs as local.key-proxy.
 struct Caddy {
@@ -37,18 +65,26 @@ struct Caddy {
         if answer.code != 0 { throw Failure("Caddy did not accept the new settings: \(answer.text.suffix(300))") }
     }
 
-    /// Puts the services into force without stopping anything. If that fails, the old configuration stays.
+    /// Puts the services into force. If that fails, the old configuration stays.
     func apply(_ services: [Service]) throws {
         let text = caddyfile(services: services, dir: store.dir)
         let old = FileManager.default.contents(atPath: config)
         if old == Data(text.utf8) { return }
         try check(text)
+        // The sockets of port 443 come from the launcher, so catching begins and ends only with a start.
+        let restart = (old.map { String(decoding: $0, as: UTF8.self).contains(caughtBind) } ?? false) != text.contains(caughtBind)
         try store.write(Data(text.utf8), to: config, mode: 0o644)
-        run("/bin/launchctl", "kill", "SIGUSR1", "system/\(label)")
-        if wait(for: revision(in: text), seconds: 10) { return }
+        if load(expecting: revision(in: text), restart: restart) { return }
         if let old { try store.write(old, to: config, mode: 0o644) }
-        run("/bin/launchctl", "kill", "SIGUSR1", "system/\(label)")
+        _ = load(expecting: nil, restart: restart)
         throw Failure("The new settings did not work; the earlier ones are kept.")
+    }
+
+    /// Without a restart nothing stops. A revision of nil: nobody waits to see it in force.
+    private func load(expecting revision: String?, restart: Bool) -> Bool {
+        if restart { stop(); return start(expecting: revision) }
+        run("/bin/launchctl", "kill", "SIGUSR1", "system/\(label)")
+        return revision.map { wait(for: $0, seconds: 10) } ?? true
     }
 
     func revision(in text: String) -> String {
@@ -79,6 +115,16 @@ struct Caddy {
             return Health(running: false, reason: "Its port is taken by the program “\(other.dropFirst().prefix(40))”: quit it.")
         }
         return Health(running: false)
+    }
+
+    /// health() and what the Interception page needs besides.
+    func fullHealth() -> Health {
+        var now = health()
+        let ours = listening("TCP@127.0.0.1:443").contains { $0.user == account }
+        now.catching = ours
+        if !ours { now.portTaken = listening("TCP:443").first { $0.user != account }.map { String($0.command.prefix(40)) } }
+        now.dns = listening("UDP@127.0.0.1:\(Place.nameServicePort)").contains { $0.user == "nobody" }
+        return now
     }
 
     func stop() {
