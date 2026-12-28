@@ -18,11 +18,11 @@
 
 ## The hard question
 
-**1. The password.** The app sends the helper a structured request, never window text. The helper checks it, holds it in memory and asks macOS to show, for example, «Включить «Firecrawl» на 15 минут. Ключ •••• 9dRt будет уходить на api.firecrawl.dev». **[tested]** Then it does what it holds, once. If an agent altered the form a moment earlier, the window shows the altered address.
+**1. The password.** The app sends the helper a structured request, never window text. The helper checks it, holds it in memory and asks macOS to show, for example, “Switch on “Firecrawl” for 15 minutes. Key •••• 9dRt will be sent to api.firecrawl.dev”. **[tested]** Then it does what it holds, once. If an agent altered the form a moment earlier, the window shows the altered address.
 - Each change needs a new password, one request at a time.
 - The helper tells macOS to discard the approval. Without that, the requesting program reused it to become administrator with no window; with it, it was refused. **[tested]**
 - Any program may add a missing password rule to macOS **[Apple]**, so the helper writes ours again before each question.
-- Switching off and «Запустить снова» need no password.
+- Switching off and “Start Again” need no password.
 
 **2. Replacing the app or helper.** An agent cannot write to `/Library/KeyProxy`. It could swap an app in `/Applications`, so ours stays out of there and macOS starts it at login.
 - Local signing with Apple's hardened runtime kept a foreign library out of a test program (tested on this Mac).
@@ -46,14 +46,14 @@
 - Get a key from a service with all paths open, if it repeats request headers in answers.
 - Alter the source or package before installation; review is the only guard.
 
-**5. Signature.** Without one, other people install by Terminal commands that check the package's checksum; one downloaded in a browser is blocked until «Open Anyway». A paid one removes that block and shows a publisher name. I found nothing in section 4 that it closes.
+**5. Signature.** Without one, other people install by Terminal commands that check the package's checksum; one downloaded in a browser is blocked until “Open Anyway”. A paid one removes that block and shows a publisher name. I found nothing in section 4 that it closes.
 
 ## Moving this Mac over
 Key files and added services stay, switched on until switched off, as now. The last 4 characters and date come from the key files. An old single Claude key is copied only if no newer one exists, and deleted only after the new service answers. If the new service fails, the old one starts again and the message says so.
 
 ## Decided within the brief
 - A new key is also checked when adding. The helper checks it after the password and follows no redirects.
-- «Что делали» comes from method and path; an unknown path is shown without anything after `?`.
+- “Request” in the history comes from method and path; an unknown path is shown without anything after `?`.
 - Screen 6 says the old key is erased at once; the text will follow your replace rule.
 - Apple silicon, macOS 26 or later; no automatic updates.
 
@@ -66,9 +66,9 @@ Key files and added services stay, switched on until switched off, as now. The l
 4. Independent reviews and the attempt to break it; then the owner's install, two weeks of use, publication.
 
 ## Version 0.2.0
-- **Kinds.** «Добавить ключ» asks first for the kind (a model, a model on this Mac, search, other), then for the company. The open paths of a model and the words in the history follow from the kind. The catalogue is in `Sources/Shared/Service.swift`; addresses and paths are from the vendors' documents, read on 26 December 2026.
+- **Kinds.** “Add Key” asks first for the kind (a model, a model on this Mac, search, other), then for the company. The open paths of a model and the words in the history follow from the kind. The catalogue is in `Sources/Shared/Service.swift`; addresses and paths are from the vendors' documents, read on 26 December 2026.
 - **One form.** The sheet has one size and one set of fields for every company, so nothing moves while the owner reads. What is known is filled in and may be corrected. The helper no longer puts the known address back: it checks a corrected one like that of an own service.
-- **An unusual address.** An agent can change a field a moment before the owner's click, so the password window begins with «Адрес не обычный для OpenAI: ключ будет уходить на …». No trial request goes to such an address. Wider paths than usual are named too.
+- **An unusual address.** An agent can change a field a moment before the owner's click, so the password window begins with “Not the usual address of OpenAI: the key will be sent to …”. No trial request goes to such an address. Wider paths than usual are named too.
 - **A second key of a company** is a second service with another name and local address, with the same checks and paths.
 - **A model by its base URL.** The owner pastes the address from the vendor's documents, path included. Only asking a model, embeddings and the list of models open under it.
 - **A model on this Mac.** The only place reached over plain http, and only at `127.0.0.1` with a port other than ours; the helper checks that. A key is optional.
@@ -86,3 +86,8 @@ Key files and added services stay, switched on until switched off, as now. The l
 4. The owner installs through Terminal, with one command.
 5. The toolkit's script and guide are changed separately, at the time of installation.
 6. The memory check on the owner's Mac waits for the installation. A virtual Mac with the same protection has answered it since.
+
+## Version 0.3.0
+- **English only.** The window, the password window, the installer and the history speak English; there is no Russian left and no choice of language.
+- **Latin names.** An own service's name is Latin letters, digits, spaces, dots and hyphens. Its address is the name in small letters with hyphens. A letter of another alphabet that looks like a Latin one can no longer stand in the password window.
+- **Kimi in China.** The two Chinese entries are at `/kimi-api-china` and `/kimi-code-china`, no longer `/kimi-api-kitay` and `/kimi-code-kitay`.

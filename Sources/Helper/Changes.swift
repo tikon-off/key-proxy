@@ -9,7 +9,7 @@ final class Changes {
     init(_ store: Store) { self.store = store; caddy = Caddy(store: store) }
 
     func perform(_ asked: Change, authorization: Data) -> Answer {
-        guard lock.try() else { return Answer(error: "Mac уже спрашивает пароль для другого изменения.") }
+        guard lock.try() else { return Answer(error: "The Mac is already asking for the password for another change.") }
         defer { lock.unlock() }
         do {
             let services = try store.services()
@@ -17,16 +17,16 @@ final class Changes {
             switch ask(question(for: change, among: services), authorization: authorization) {
             case .yes: return Answer(checked: try make(change, services))
             case .cancelled: return Answer(cancelled: true)
-            case .no: return Answer(error: "Пароль не принят, ничего не изменилось.")
+            case .no: return Answer(error: "The password was not accepted. Nothing changed.")
             }
         } catch {
-            return Answer(error: (error as? Failure)?.text ?? "Не получилось: \(error.localizedDescription)")
+            return Answer(error: (error as? Failure)?.text ?? "Failed: \(error.localizedDescription)")
         }
     }
 
     func checked(_ change: Change, _ services: [Service]) throws -> Change {
         func need(_ id: String) throws -> Service {
-            guard let service = services.first(where: { $0.id == id }) else { throw Failure("Такого сервиса нет.") }
+            guard let service = services.first(where: { $0.id == id }) else { throw Failure("There is no such service.") }
             return service
         }
         func check(_ key: String, _ service: Service) throws {
@@ -36,7 +36,7 @@ final class Changes {
         case let .add(given, key, term):
             var service = given    // the owner may have changed what our list says, so all of it is checked like an own one
             if let vendor = given.vendor {
-                guard let ours = known(vendor) else { throw Failure("Непонятный запрос.") }
+                guard let ours = known(vendor) else { throw Failure("Malformed request.") }
                 service.kind = ours.kind
             }
             if service.isLocal { service.base = "/v1" }
@@ -53,7 +53,7 @@ final class Changes {
             try check(key, service)
         case let .delete(id): _ = try need(id)
         case let .switchOn(id, _):
-            if try !need(id).isReady { throw Failure("У сервиса нет ключа.") }
+            if try !need(id).isReady { throw Failure("The service has no key.") }
         }
         return change
     }
@@ -81,7 +81,7 @@ final class Changes {
             return checked
 
         case let .replace(id, key):
-            guard let index = services.firstIndex(where: { $0.id == id }) else { throw Failure("Такого сервиса нет.") }
+            guard let index = services.firstIndex(where: { $0.id == id }) else { throw Failure("There is no such service.") }
             let checked = try accept(key, for: services[index])    // the old key stays until the service takes the new one
             var new = services
             new[index].last4 = key.isEmpty ? nil : Rules.last4(of: key); new[index].added = Date()
@@ -101,7 +101,7 @@ final class Changes {
             try store.setEnd(0, for: id)    // off first: from here on nothing goes out, whatever fails below
             let rest = services.filter { $0.id != id }
             do { try caddy.apply(rest) } catch {
-                throw Failure("Сервис выключен, но ключ удалить не получилось. Попробуй ещё раз.")
+                throw Failure("The service is off, but its key could not be deleted. Try again.")
             }
             try store.save(rest)
             forget(id)
@@ -113,9 +113,9 @@ final class Changes {
         switch tryKey(key, for: service) {
         case .accepted: return true
         case .noFreeRequest: return false
-        case .refused where key.isEmpty: throw Failure("\(service.title) требует ключ. Введи тот, что задан в программе. Ничего не изменилось.")
-        case .refused: throw Failure("\(service.title) не принял этот ключ. Ничего не изменилось.")
-        case .unknown: throw Failure("Не получилось проверить ключ: \(service.title) не ответил. Ничего не изменилось.")
+        case .refused where key.isEmpty: throw Failure("\(service.title) wants a key. Enter the one set in the model's app. Nothing changed.")
+        case .refused: throw Failure("\(service.title) did not accept this key. Nothing changed.")
+        case .unknown: throw Failure("Could not check the key: \(service.title) did not answer. Nothing changed.")
         }
     }
 

@@ -77,10 +77,10 @@ func aBadOldLineStopsTheTakeover(lines: String) throws {
 @Test func theWindowNamesTheWholeAddress() {
     let groq = Service.model(id: "groq", title: "Groq", host: "api.groq.com", base: "/openai/v1")
     #expect(question(for: .add(groq, key: "gsk_0000000Ab12", .untilOff), among: [])
-        == "Добавить «Groq» и включить до выключения.\nКлюч ••••\u{a0}Ab12 будет уходить на api.groq.com/openai/v1.")
+        == "Add “Groq” and switch it on until switched off.\nKey ••••\u{a0}Ab12 will be sent to api.groq.com/openai/v1.")
     var ollama = known("ollama")!; ollama.added = Date()
     #expect(question(for: .add(ollama, key: "", .hour), among: [])
-        == "Добавить «Ollama» и включить на час.\nЗапросы будут уходить на 127.0.0.1:11434, без ключа.")
+        == "Add “Ollama” and switch it on for 1 hour.\nRequests will go to 127.0.0.1:11434, without a key.")
 }
 
 /// The owner may correct what we know about a company, and add its second key; the helper checks it all like an own service.
@@ -92,31 +92,31 @@ func aBadOldLineStopsTheTakeover(lines: String) throws {
         guard case let .add(result, _, _) = try changes.checked(.add(service, key: key, .untilOff), [known("openai")!]) else { throw Failure("") }
         return result
     }
-    let second = try added("OpenAI рабочий", vendor: "openai")
-    #expect(second.id == "openai-rabochiy" && second.ours?.id == "openai" && second.paths == known("openai")!.paths && second.sort == .model)
+    let second = try added("OpenAI work", vendor: "openai")
+    #expect(second.id == "openai-work" && second.ours?.id == "openai" && second.paths == known("openai")!.paths && second.sort == .model)
     #expect(question(for: .add(second, key: key, .untilOff), among: [])
-        == "Добавить «OpenAI рабочий» и включить до выключения.\nКлюч ••••\u{a0}Ab12 будет уходить на api.openai.com.")
-    let away = try added("OpenAI рабочий", vendor: "openai", host: "api.example.com", paths: ["/v1/files"])
+        == "Add “OpenAI work” and switch it on until switched off.\nKey ••••\u{a0}Ab12 will be sent to api.openai.com.")
+    let away = try added("OpenAI work", vendor: "openai", host: "api.example.com", paths: ["/v1/files"])
     #expect(question(for: .add(away, key: key, .untilOff), among: []) == """
-        Адрес не обычный для OpenAI: ключ будет уходить на api.example.com/v1.
-        Добавить «OpenAI рабочий» и включить до выключения.
-        Ключ ••••\u{a0}Ab12 будет уходить на api.example.com/v1. Открыто больше обычного.
+        Not the usual address of OpenAI: the key will be sent to api.example.com/v1.
+        Add “OpenAI work” and switch it on until switched off.
+        Key ••••\u{a0}Ab12 will be sent to api.example.com/v1. More is open than usual.
         """)
     #expect(throws: Failure.self) { try added("OpenAI", vendor: "openai") }                             // taken
     #expect(throws: Failure.self) { try added("DeepSeek", vendor: nil, host: "api.example.com") }        // the name of a known one
     #expect(throws: Failure.self) { try added("DeepSeek", vendor: "openai") }
-    #expect(throws: Failure.self) { try added("Мой", vendor: "nobody") }
-    for host in ["http://api.example.com", "localhost"] { #expect(throws: Failure.self) { try added("Мой", vendor: "openai", host: host) } }
+    #expect(throws: Failure.self) { try added("Mine", vendor: "nobody") }
+    for host in ["http://api.example.com", "localhost"] { #expect(throws: Failure.self) { try added("Mine", vendor: "openai", host: host) } }
 }
 
 @Test func theWindowNamesTheChange() {
     let s = Service(id: "firecrawl", title: "Firecrawl", host: "api.firecrawl.dev", last4: "9dRt")
     #expect(question(for: .switchOn(id: "firecrawl", .quarter), among: [s])
-        == "Включить «Firecrawl» на 15 минут.\nКлюч ••••\u{a0}9dRt будет уходить на api.firecrawl.dev.")
-    #expect(question(for: .replace(id: "firecrawl", key: "fc-000000Ab12"), among: [s]).contains("Был ••••\u{a0}9dRt, станет ••••\u{a0}Ab12"))
+        == "Switch on “Firecrawl” for 15 minutes.\nKey ••••\u{a0}9dRt will be sent to api.firecrawl.dev.")
+    #expect(question(for: .replace(id: "firecrawl", key: "fc-000000Ab12"), among: [s]).contains("Was ••••\u{a0}9dRt, will be ••••\u{a0}Ab12"))
     var local = known("lm-studio")!; local.last4 = "0012"    // more than its key goes
     #expect(question(for: .delete(id: "lm-studio"), among: [local])
-        == "Удалить «LM Studio» и его ключ ••••\u{a0}0012.\nАгенты сразу потеряют доступ к нему через Key Proxy.")
+        == "Delete “LM Studio” and its key ••••\u{a0}0012.\nAgents lose access to it through Key Proxy at once.")
 }
 
 /// The real Caddy with the real configuration, on another port. Run with KP_CADDY=<path of caddy>.

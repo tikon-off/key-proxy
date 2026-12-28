@@ -3,35 +3,35 @@ import Security
 import Shared
 
 /// What the password window says: the change first, then the key and where it goes.
-/// Names stand in «», which a name cannot contain, so a name cannot pass for a part of the sentence.
+/// Names stand in “”, which a name cannot contain, so a name cannot pass for a part of the sentence.
 func question(for change: Change, among services: [Service]) -> String {
     func term(_ t: Term) -> String {
-        switch t { case .quarter: "на 15 минут"; case .hour: "на час"; case .untilOff: "до выключения" }
+        switch t { case .quarter: "for 15 minutes"; case .hour: "for 1 hour"; case .untilOff: "until switched off" }
     }
     func service(_ id: String) -> Service? { services.first { $0.id == id } }
     func goes(_ last4: String?, _ s: Service?) -> String {
-        last4.map { "Ключ \(Rules.dots($0)) будет уходить на \(s?.target ?? "")." } ?? "Запросы будут уходить на \(s?.target ?? ""), без ключа."
+        last4.map { "Key \(Rules.dots($0)) will be sent to \(s?.target ?? "")." } ?? "Requests will go to \(s?.target ?? ""), without a key."
     }
     // First and plainly: an agent may have changed the address in our window a moment ago.
     func elsewhere(_ s: Service?) -> String {
         guard let s, let ours = s.ours, s.isElsewhere else { return "" }
-        return "Адрес не обычный для \(ours.title): ключ будет уходить на \(s.target).\n"
+        return "Not the usual address of \(ours.title): the key will be sent to \(s.target).\n"
     }
     switch change {
     case let .add(s, key, t):
-        let open = s.paths.isEmpty ? " Открыто всё, что он разрешает." : s.opensMore ? " Открыто больше обычного." : ""
-        return elsewhere(s) + "Добавить «\(s.title)» и включить \(term(t)).\n\(goes(key.isEmpty ? nil : Rules.last4(of: key), s))\(open)"
+        let open = s.paths.isEmpty ? " Everything the key allows is open." : s.opensMore ? " More is open than usual." : ""
+        return elsewhere(s) + "Add “\(s.title)” and switch it on \(term(t)).\n\(goes(key.isEmpty ? nil : Rules.last4(of: key), s))\(open)"
     case let .replace(id, key) where key.isEmpty:
-        return "Убрать ключ «\(service(id)?.title ?? id)» \(service(id)?.dots ?? "").\n\(goes(nil, service(id)))"
+        return "Remove the key of “\(service(id)?.title ?? id)” \(service(id)?.dots ?? "").\n\(goes(nil, service(id)))"
     case let .replace(id, key):
         let s = service(id)
-        return elsewhere(s) + "Заменить ключ «\(s?.title ?? id)».\nБыл \(s?.dots ?? ""), станет \(Rules.dots(Rules.last4(of: key))). Он будет уходить на \(s?.target ?? "")."
+        return elsewhere(s) + "Replace the key of “\(s?.title ?? id)”.\nWas \(s?.dots ?? ""), will be \(Rules.dots(Rules.last4(of: key))). It will be sent to \(s?.target ?? "")."
     case let .delete(id):
-        if let s = service(id), s.last4 == nil || s.isLocal { return "Удалить «\(s.title)»\(s.last4 == nil ? "" : " и его ключ \(s.dots)").\nАгенты сразу потеряют доступ к нему через Key Proxy." }
-        return "Удалить ключ «\(service(id)?.title ?? id)» \(service(id)?.dots ?? "").\nАгенты сразу потеряют доступ к сервису."
+        if let s = service(id), s.last4 == nil || s.isLocal { return "Delete “\(s.title)”\(s.last4 == nil ? "" : " and its key \(s.dots)").\nAgents lose access to it through Key Proxy at once." }
+        return "Delete the key of “\(service(id)?.title ?? id)” \(service(id)?.dots ?? "").\nAgents lose access to the service at once."
     case let .switchOn(id, t):
         let s = service(id)
-        return "Включить «\(s?.title ?? id)» \(term(t)).\n\(goes(s?.last4, s))"
+        return "Switch on “\(s?.title ?? id)” \(term(t)).\n\(goes(s?.last4, s))"
     }
 }
 

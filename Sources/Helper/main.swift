@@ -14,13 +14,13 @@ final class Helper: NSObject, NSXPCListenerDelegate, HelperProtocol {
     }
     func change(_ change: Data, authorization: Data, reply: @escaping (Data) -> Void) {
         let answer = (try? JSONDecoder().decode(Change.self, from: change))
-            .map { changes.perform($0, authorization: authorization) } ?? Answer(error: "Непонятный запрос.")
+            .map { changes.perform($0, authorization: authorization) } ?? Answer(error: "Malformed request.")
         reply(try! JSONEncoder().encode(answer))
     }
     func switchOff(_ id: String, reply: @escaping (Bool) -> Void) { reply(changes.switchOff(id)) }
     func health(reply: @escaping (Data) -> Void) { reply(try! JSONEncoder().encode(changes.caddy.health())) }
     func restart(reply: @escaping (Data) -> Void) {
-        let health = (try? changes.caddy.restart()) ?? Health(running: false, reason: "Настройки повреждены: установи программу ещё раз.")
+        let health = (try? changes.caddy.restart()) ?? Health(running: false, reason: "The settings are damaged: install the program again.")
         reply(try! JSONEncoder().encode(health))
     }
 }

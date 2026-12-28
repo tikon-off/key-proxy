@@ -6,10 +6,10 @@ public enum Kind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .model: "Модель"
-        case .local: "Локальная модель"
-        case .search: "Поиск"
-        case .other: "Другое"
+        case .model: "Model"
+        case .local: "Local model"
+        case .search: "Search"
+        case .other: "Other"
         }
     }
 }
@@ -80,9 +80,9 @@ public let catalog: [Service] = [
             paths: ["/chat/completions", "/responses", "/models", "/anthropic/v1/messages"], kind: .model, claude: "/anthropic"),
     // Four kinds of keys, none of which is good at the address of another.
     Service(id: "kimi-api", title: "Kimi API", host: "api.moonshot.ai", paths: kimi, kind: .model, base: "/v1", claude: "/anthropic"),
-    Service(id: "kimi-api-kitay", title: "Kimi API Китай", host: "api.moonshot.cn", paths: kimi, kind: .model, base: "/v1", claude: "/anthropic"),
+    Service(id: "kimi-api-china", title: "Kimi API China", host: "api.moonshot.cn", paths: kimi, kind: .model, base: "/v1", claude: "/anthropic"),
     Service(id: "kimi-code", title: "Kimi Code", host: "api.kimi.ai", paths: kimiCode, kind: .model, base: "/coding/v1", claude: "/coding"),
-    Service(id: "kimi-code-kitay", title: "Kimi Code Китай", host: "api.kimi.com", paths: kimiCode, kind: .model, base: "/coding/v1", claude: "/coding"),
+    Service(id: "kimi-code-china", title: "Kimi Code China", host: "api.kimi.com", paths: kimiCode, kind: .model, base: "/coding/v1", claude: "/coding"),
     Service(id: "mistral", title: "Mistral", host: "api.mistral.ai",
             paths: ["/v1/chat/completions", "/v1/embeddings", "/v1/models"], kind: .model, base: "/v1"),
     Service(id: "openrouter", title: "OpenRouter", host: "openrouter.ai",
@@ -133,9 +133,9 @@ public enum Term: Int, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .quarter: "15 минут"
-        case .hour: "Час"
-        case .untilOff: "Пока не выключу"
+        case .quarter: "15 minutes"
+        case .hour: "1 hour"
+        case .untilOff: "Until I switch it off"
         }
     }
     public func end(from now: Date) -> Int {

@@ -14,9 +14,9 @@ public struct MainView: View {
                 else if case let .service(id) = model.page, let service = model.services.first(where: { $0.id == id }) {
                     ServicePage(model: model, service: service)
                 } else {
-                    Centered(red: false, title: "Добавь первый ключ",
-                             text: String(localized: "Когда агенту понадобится сервис, Key Proxy сама подставит ключ и вернёт ответ. Самого ключа агент не увидит."),
-                             button: "Добавить ключ", below: nil) { model.show(.add(Draft())) }
+                    Centered(red: false, title: "Add your first key",
+                             text: String(localized: "When an agent needs a service, Key Proxy adds the key on the way and passes the answer back. The agent never sees the key."),
+                             button: "Add Key", below: nil) { model.show(.add(Draft())) }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -43,18 +43,18 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Ключи").text(12, .semibold, .faint).padding(.leading, 20).padding(.top, 48).padding(.bottom, 10)
-            if model.services.isEmpty { Text("Пока ни одного").text(13, .regular, .faint).padding(.leading, 20).padding(.vertical, 8) }
+            Text("Keys").text(12, .semibold, .faint).padding(.leading, 20).padding(.top, 48).padding(.bottom, 10)
+            if model.services.isEmpty { Text("None yet").text(13, .regular, .faint).padding(.leading, 20).padding(.vertical, 8) }
             if !model.services.isEmpty { list }
             Button { model.show(.add(Draft())) } label: {
-                HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 12, weight: .semibold)); Text("Добавить ключ").font(.system(size: 13, weight: .medium)) }
+                HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 12, weight: .semibold)); Text("Add Key").font(.system(size: 13, weight: .medium)) }
                     .foregroundStyle(Color.blueInk).padding(.horizontal, 8).padding(.vertical, 12).contentShape(Rectangle())
                     .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 7).inset(by: 6))
             }.buttonStyle(Bare()).padding(.leading, 12).accessibilityIdentifier("add").disabled(!model.health.running)
             Rectangle().fill(Color.line).frame(height: 1).padding(.horizontal, 20).padding(.vertical, 6)
             Button { model.page = .history } label: {
                 let chosen = model.page == .history
-                HStack(spacing: 10) { Image(systemName: "clock").font(.system(size: 14)); Text("История").font(.system(size: 13, weight: .medium)); Spacer() }
+                HStack(spacing: 10) { Image(systemName: "clock").font(.system(size: 14)); Text("History").font(.system(size: 13, weight: .medium)); Spacer() }
                     .foregroundStyle(chosen ? .white : Color.ink).padding(.horizontal, 10).frame(height: 36)
                     .background(chosen ? Color.blue : .clear, in: RoundedRectangle(cornerRadius: 9)).contentShape(Rectangle())
                     .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 9))
@@ -62,7 +62,7 @@ private struct Sidebar: View {
             Spacer()
             HStack(spacing: 9) {
                 Circle().fill(model.health.running ? Color.green : .redInk).frame(width: 9, height: 9)
-                Text(model.health.running ? "Key Proxy работает" : "Key Proxy не работает").text(13, .regular, model.health.running ? .faint : .redInk)
+                Text(model.health.running ? "Key Proxy is running" : "Key Proxy is not running").text(13, .regular, model.health.running ? .faint : .redInk)
             }.padding(.leading, 20).padding(.bottom, 18)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -86,8 +86,8 @@ private struct Sidebar: View {
 
     private func row(_ service: Service) -> some View {
         let chosen = model.page == .service(service.id) && model.health.running, on = model.isOn(service.id)
-        let state: String = !model.health.running ? "" : !on ? String(localized: "Выключен")
-            : model.minutesLeft(service.id).map { String(localized: "Ещё \($0) мин") } ?? String(localized: "Включён")
+        let state: String = !model.health.running ? "" : !on ? String(localized: "Off")
+            : model.minutesLeft(service.id).map { String(localized: "\($0) min left") } ?? String(localized: "On")
         return Button { model.page = .service(service.id) } label: {
             HStack(spacing: 10) {
                 Circle().fill(on ? (chosen ? .white : Color.green) : .clear)
@@ -97,10 +97,10 @@ private struct Sidebar: View {
                         Text(service.title).text(13, .medium, chosen ? .white : .ink).lineLimit(1)
                         if model.isMarked(service.id) {
                             Image(systemName: "exclamationmark.circle").font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(chosen ? .white : Color.redInk).accessibilityLabel("Есть отказ")
+                                .foregroundStyle(chosen ? .white : Color.redInk).accessibilityLabel("Refused")
                         }
                     }
-                    Text(service.last4 == nil ? (service.isLocal ? String(localized: "без ключа") : String(localized: "нет ключа")) : service.dots).text(12, .regular, chosen ? .white.opacity(0.85) : .faint)
+                    Text(service.last4 == nil ? (service.isLocal ? String(localized: "no key needed") : String(localized: "no key")) : service.dots).text(12, .regular, chosen ? .white.opacity(0.85) : .faint)
                 }
                 Spacer(minLength: 4)
                 Text(state).text(12, .regular, chosen ? .white : .faint).fixedSize()
@@ -123,30 +123,30 @@ private struct ServicePage: View {
                     Text(service.title).text(22, .bold)
                     Text(service.target).text(13, .regular, .faint)
                     let base = service.base ?? service.ours?.base ?? "", claude = service.claude ?? (service.isElsewhere ? nil : service.ours?.claude)
-                    address(base).help("По этому адресу к сервису обращаются агенты")
-                    if let claude, claude != base { address(claude, "  для Claude Code") }
+                    address(base).help("Agents reach the service at this address")
+                    if let claude, claude != base { address(claude, "  for Claude Code") }
                 }
             }.padding(.top, 24).padding(.bottom, 18)
             term.padding(18).background(Color.card, in: RoundedRectangle(cornerRadius: 13))
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(service.ours?.id == "ollama" ? "Ключ не нужен" : service.last4 == nil ? (service.isLocal ? "Ключ не задан" : "Ключа нет") : "Ключ \(service.dots)").text(14, .semibold)
+                    Text(service.ours?.id == "ollama" ? "No key needed" : service.last4 == nil ? (service.isLocal ? "No key set" : "No key") : "Key \(service.dots)").text(14, .semibold)
                     if service.isLocal && service.last4 == nil {
-                        Text("Агенты могут обратиться к программе и напрямую, мимо Key Proxy: выключение закрывает только этот путь.").text(13, .regular, .faint)
+                        Text("Agents can also reach the model's app directly, around Key Proxy: switching off closes only this route.").text(13, .regular, .faint)
                             .fixedSize(horizontal: false, vertical: true)
-                    } else if let added = service.added { Text("Добавлен \(Words.date(added, "d MMMM"))").text(13, .regular, .faint) }
+                    } else if let added = service.added { Text("Added \(Words.date(added, "MMMM d"))").text(13, .regular, .faint) }
                 }
                 Spacer()
                 if !(service.ours?.id == "ollama") {
-                    Button(service.last4 == nil ? "Ввести…" : "Заменить…") { model.show(.replace(service.id)) }.buttonStyle(Pill()).accessibilityIdentifier("replace")
+                    Button(service.last4 == nil ? "Enter…" : "Replace…") { model.show(.replace(service.id)) }.buttonStyle(Pill()).accessibilityIdentifier("replace")
                 }
-                Button("Удалить…") { model.show(.delete(service.id)) }.buttonStyle(Pill(kind: .dangerText)).accessibilityIdentifier("delete")
+                Button("Delete…") { model.show(.delete(service.id)) }.buttonStyle(Pill(kind: .dangerText)).accessibilityIdentifier("delete")
             }.padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 65).background(Color.card, in: RoundedRectangle(cornerRadius: 13)).padding(.top, 12)
             if model.sheet == nil, let error = model.error { Text(error).text(13, .regular, .redInk).padding(.top, 8) }
             HStack {
-                Text("Последние обращения").text(15, .semibold)
+                Text("Recent requests").text(15, .semibold)
                 Spacer()
-                Button { model.page = .history } label: { Text("Вся история").text(13, .medium, .blueInk).contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6).inset(by: -4)) }.buttonStyle(Bare())
+                Button { model.page = .history } label: { Text("All history").text(13, .medium, .blueInk).contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6).inset(by: -4)) }.buttonStyle(Bare())
             }.padding(.top, 22).padding(.bottom, 6)
             recent
         }.padding(.leading, 24).padding(.trailing, 34).disabled(model.busy)
@@ -161,14 +161,14 @@ private struct ServicePage: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(!on ? "Выключен" : left.map { "Включён ещё \(Words.minutes($0))" } ?? "Включён").text(17, .semibold)
-                    Text(!on ? (service.isLocal ? "Через Key Proxy к модели не обратиться" : "Агенты не могут обращаться к сервису")
-                         : left == nil ? "Работает, пока не выключишь"
-                         : "Выключится сам в \(Words.date(Date(timeIntervalSince1970: Double(model.spans[service.id]?.end ?? 0)), "HH:mm"))")
+                    Text(!on ? "Off" : left.map { "On for \(Words.minutes($0)) more" } ?? "On").text(17, .semibold)
+                    Text(!on ? (service.isLocal ? "The model cannot be reached through Key Proxy" : "Agents cannot reach the service")
+                         : left == nil ? "On until you switch it off"
+                         : "Switches off by itself at \(Words.date(Date(timeIntervalSince1970: Double(model.spans[service.id]?.end ?? 0)), "HH:mm"))")
                         .text(13, .regular, .faint)
                 }
                 Spacer()
-                if on { Button("Выключить") { Task { await model.switchOff(service.id) } }.buttonStyle(Pill()).accessibilityIdentifier("off") }
+                if on { Button("Switch Off") { Task { await model.switchOff(service.id) } }.buttonStyle(Pill()).accessibilityIdentifier("off") }
             }
             if on, left != nil {
                 Capsule().fill(Color.amberSoft).frame(height: 6)
@@ -176,7 +176,7 @@ private struct ServicePage: View {
                     .padding(.top, 14)
             }
             HStack(spacing: 7) {
-                Text(on ? "Включить заново" : "Включить").text(13, .regular, .faint).padding(.trailing, 6)
+                Text(on ? "Switch on again" : "Switch on").text(13, .regular, .faint).padding(.trailing, 6)
                 ForEach(Term.allCases, id: \.self) { term in
                     Button(term.title) { Task { await model.make(.switchOn(id: service.id, term)) } }.buttonStyle(Pill(wide: true, height: 31))
                 }
@@ -186,7 +186,7 @@ private struct ServicePage: View {
 
     @ViewBuilder private var recent: some View {
         let events = model.history.filter { $0.service == service.id }.prefix(3)
-        if events.isEmpty { Text("Агенты ещё не обращались").text(13, .regular, .faint).padding(.top, 6) }
+        if events.isEmpty { Text("No requests from agents yet").text(13, .regular, .faint).padding(.top, 6) }
         ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
             let refusal = model.refusal(event)
             HStack(alignment: .top, spacing: 18) {
@@ -194,12 +194,12 @@ private struct ServicePage: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.action(event)).text(13, refusal == nil ? .regular : .semibold).lineLimit(1).truncationMode(.middle)
                     if let refusal {
-                        Text("\(refusal.who): \(Words.small(refusal.why))").text(13)
-                        Text("Что делать: \(Words.small(refusal.whatToDo))").text(13).lineLimit(2)
+                        Text("\(refusal.who): \(refusal.why)").text(13)
+                        Text("What to do: \(refusal.whatToDo)").text(13).lineLimit(2)
                     }
                 }
                 Spacer()
-                Text(refusal == nil ? "Готово" : "Отказ").text(13, refusal == nil ? .regular : .semibold, refusal == nil ? .faint : .redInk)
+                Text(refusal == nil ? "Done" : "Refused").text(13, refusal == nil ? .regular : .semibold, refusal == nil ? .faint : .redInk)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(refusal == nil ? .clear : Color.redSoft, in: RoundedRectangle(cornerRadius: 13))
@@ -216,19 +216,19 @@ private struct HistoryPage: View {
         let days = Dictionary(grouping: events) { Calendar.current.startOfDay(for: $0.time) }.sorted { $0.key > $1.key }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("История").text(22, .bold)
+                Text("History").text(22, .bold)
                 Spacer()
-                HStack(spacing: 0) { choice("Все", false); choice("Только отказы", true) }.padding(3).background(Color.pill, in: Capsule())
+                HStack(spacing: 0) { choice("All", false); choice("Refusals only", true) }.padding(3).background(Color.pill, in: Capsule())
             }.padding(.top, 26).padding(.bottom, 14)
             if events.isEmpty {
-                Text(model.onlyRefusals ? "Отказов нет" : "Агенты ещё не обращались").text(13, .regular, .faint)
+                Text(model.onlyRefusals ? "No refusals" : "No requests from agents yet").text(13, .regular, .faint)
                 Spacer()
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(days, id: \.key) { day, events in
                             Text(Words.day(day, now: model.now)).text(13, .semibold).padding(.bottom, 12)
-                            columns(Text("Время"), Text("Сервис"), Text("Что делали")) { Text("Что вышло") }.text(12, .regular, .faint).padding(.bottom, 8)
+                            columns(Text("Time"), Text("Service"), Text("Request")) { Text("Result") }.text(12, .regular, .faint).padding(.bottom, 8)
                             ForEach(events) { event in
                                 Rectangle().fill(Color.line).frame(height: 1)
                                 row(event).padding(.vertical, 10)
@@ -239,7 +239,7 @@ private struct HistoryPage: View {
                 }
             }
             Rectangle().fill(Color.line).frame(height: 1)
-            Text("Здесь нет текста запросов и ключей. Какой агент обратился, неизвестно.").text(13, .regular, .faint).padding(.vertical, 14).padding(.bottom, 8)
+            Text("No text of requests and no keys are kept here. Which agent asked is not known.").text(13, .regular, .faint).padding(.vertical, 14).padding(.bottom, 8)
         }.padding(.leading, 24).padding(.trailing, 34)
     }
 
@@ -267,10 +267,10 @@ private struct HistoryPage: View {
                 Text(refusal.why)
                 Text(refusal.whatToDo).foregroundStyle(Color.faint)
                 if refusal.offersToOpen, let id = event.service, model.services.contains(where: { $0.id == id }) {
-                    Button { model.page = .service(id) } label: { Text("Открыть \(model.title(id))").fontWeight(.medium).foregroundStyle(Color.blueInk) }.buttonStyle(Bare())
+                    Button { model.page = .service(id) } label: { Text("Open \(model.title(id))").fontWeight(.medium).foregroundStyle(Color.blueInk) }.buttonStyle(Bare())
                 }
-            } else if event.status == 0 { Text("Агент не дождался ответа").foregroundStyle(Color.faint) }
-            else { Text("Готово за \(Words.seconds(event.seconds)) с").foregroundStyle(Color.faint) }
+            } else if event.status == 0 { Text("The agent did not wait for the answer").foregroundStyle(Color.faint) }
+            else { Text("Done in \(Words.seconds(event.seconds)) s").foregroundStyle(Color.faint) }
         }.text(13)
     }
 }
@@ -297,11 +297,11 @@ private struct StoppedPage: View {
     let model: Model
     var body: some View {
         let when = model.stopped.map { Words.date($0, "HH:mm") }, known = model.health.reason
-        let first = when.map { known == nil ? String(localized: "Она остановилась в \($0) и не смогла запуститься сама.") : String(localized: "Она остановилась в \($0).") }
-            ?? (known == nil ? String(localized: "Она не смогла запуститься сама.") : nil)
-        Centered(red: true, title: "Key Proxy не работает",
-                 text: [first, known, String(localized: "Пока она стоит, агенты не могут обращаться к сервисам. Ключи на месте.")].compactMap { $0 }.joined(separator: " "),
-                 button: model.busy ? "Запускаю…" : "Запустить снова", below: "Не помогло? Перезагрузи Mac: Key Proxy откроется сама.") {
+        let first = when.map { known == nil ? String(localized: "It stopped at \($0) and could not start again by itself.") : String(localized: "It stopped at \($0).") }
+            ?? (known == nil ? String(localized: "It could not start by itself.") : nil)
+        Centered(red: true, title: "Key Proxy is not running",
+                 text: [first, known, String(localized: "While it is stopped, agents cannot reach the services. The keys are kept.")].compactMap { $0 }.joined(separator: " "),
+                 button: model.busy ? "Starting…" : "Start Again", below: "Did not help? Restart the Mac: Key Proxy opens by itself.") {
             Task { await model.restart() }
         }.disabled(model.busy)
     }

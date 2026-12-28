@@ -126,7 +126,7 @@ public final class Model {
 
     public func switchOff(_ id: String) async {
         guard let helper else { return }
-        error = await helper.switchOff(id) ? nil : String(localized: "Не получилось выключить. Попробуй ещё раз.")
+        error = await helper.switchOff(id) ? nil : String(localized: "Could not switch it off. Try again.")
         refresh()
     }
 
@@ -139,7 +139,7 @@ public final class Model {
     }
 }
 
-/// What stands in «Добавить ключ».
+/// What stands in "Add Key".
 public struct Draft: Equatable {
     public var kind: Kind
     public let choice: String?      // a known service; "" is an own one, nil nothing yet

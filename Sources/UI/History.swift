@@ -45,16 +45,16 @@ public struct Event: Identifiable, Equatable, Sendable {
         func ends(_ words: String...) -> Bool { words.contains { rest.hasSuffix("/" + $0) } }
         switch kind {
         case .model, .local:
-            if ends("chat/completions", "responses", "messages", "api/chat", "api/generate") { return String(localized: "Запрос к модели") }
-            if ends("count_tokens") { return String(localized: "Подсчёт токенов") }
-            if ends("models", "api/tags") { return String(localized: "Список моделей") }
-            if ends("embeddings", "api/embed") { return String(localized: "Разбор текста") }
+            if ends("chat/completions", "responses", "messages", "api/chat", "api/generate") { return String(localized: "Model request") }
+            if ends("count_tokens") { return String(localized: "Token count") }
+            if ends("models", "api/tags") { return String(localized: "Model list") }
+            if ends("embeddings", "api/embed") { return String(localized: "Embeddings") }
         case .search:
-            if ends("extract", "scrape", "contents") { return String(localized: "Чтение страницы") }
-            if ends("usage", "credit-usage") { return String(localized: "Проверка лимита") }
-            return String(localized: "Поиск")
+            if ends("extract", "scrape", "contents") { return String(localized: "Page read") }
+            if ends("usage", "credit-usage") { return String(localized: "Usage check") }
+            return String(localized: "Search")
         case .other:
-            if service == "github", method == "GET", ends("issues") { return String(localized: "Список задач") }
+            if service == "github", method == "GET", ends("issues") { return String(localized: "Issue list") }
         }
         return "\(method) \(rest)".trimmingCharacters(in: .whitespaces)
     }
@@ -67,32 +67,32 @@ public struct Refusal: Equatable {
 
     public init?(_ event: Event, title: String, own: Bool, local: Bool = false) {
         guard event.isRefusal else { return nil }
-        let own = own || local, title = own ? String(localized: "Сервис") : title    // an own name can be of any gender
+        let own = own || local, title = own ? String(localized: "The service") : title
         if let refused = event.refused {
-            who = String(localized: "Отказала Key Proxy")
+            who = String(localized: "Refused by Key Proxy")
             switch refused {
-            case "switched_off": (why, whatToDo, offersToOpen) = (String(localized: "\(title) выключен."), String(localized: "Включи его, если агенту он нужен."), true)
-            case "no_key": (why, whatToDo) = (String(localized: "Для этого сервиса нет ключа."), String(localized: "Добавь ключ, если агенту он нужен."))
-            case "path_not_allowed": (why, whatToDo) = (String(localized: "Этот адрес сервиса не открыт."), String(localized: "Агенту нужен другой адрес."))
-            case "caller_not_allowed": (why, whatToDo) = (String(localized: "Обратилась веб-страница, а не агент."), String(localized: "Делать ничего не нужно."))
-            case "unknown_service": (why, whatToDo) = (String(localized: "Такого сервиса здесь нет."), String(localized: "Добавь его, если агенту он нужен."))
-            case "local_not_running": (why, whatToDo) = (String(localized: "Программа с моделью не отвечает."), String(localized: "Запусти её и её сервер."))
-            case "timeout": (why, whatToDo) = (String(localized: "Сервис не ответил вовремя."), String(localized: "Попробуй позже."))
-            default: (why, whatToDo) = (String(localized: "До сервиса не достучаться."), String(localized: "Проверь интернет."))
+            case "switched_off": (why, whatToDo, offersToOpen) = (String(localized: "\(title) is switched off."), String(localized: "Switch it on if the agent needs it."), true)
+            case "no_key": (why, whatToDo) = (String(localized: "This service has no key."), String(localized: "Add a key if the agent needs it."))
+            case "path_not_allowed": (why, whatToDo) = (String(localized: "This path of the service is not open."), String(localized: "The agent needs another path."))
+            case "caller_not_allowed": (why, whatToDo) = (String(localized: "A web page asked, not an agent."), String(localized: "Nothing to do."))
+            case "unknown_service": (why, whatToDo) = (String(localized: "There is no such service here."), String(localized: "Add it if the agent needs it."))
+            case "local_not_running": (why, whatToDo) = (String(localized: "The model's app does not answer."), String(localized: "Start it and its server."))
+            case "timeout": (why, whatToDo) = (String(localized: "The service did not answer in time."), String(localized: "Try later."))
+            default: (why, whatToDo) = (String(localized: "The service cannot be reached."), String(localized: "Check the internet connection."))
             }
             return
         }
-        who = own ? String(localized: "Отказал сам сервис") : String(localized: "Отказал сам \(title)")
+        who = own ? String(localized: "Refused by the service") : String(localized: "Refused by \(title)")
         switch event.status {
-        case 401: (why, whatToDo) = (String(localized: "Ключ не подошёл."), local ? String(localized: "Введи тот, что задан в программе.") : own
-            ? String(localized: "Замени ключ. Если он верный, удали сервис и добавь заново, проверив, как отправлять ключ.")
-            : String(localized: "Замени ключ."))
-        case 402, 432, 433: (why, whatToDo) = (String(localized: "Закончился лимит."), String(localized: "Пополни лимит на сайте сервиса."))
-        case 403: (why, whatToDo) = (String(localized: "Ключу это не разрешено."), String(localized: "Проверь права ключа на сайте сервиса."))
-        case 404: (why, whatToDo) = (String(localized: "Сервис не нашёл, что просили."), String(localized: "Агенту нужен другой запрос."))
-        case 429: (why, whatToDo) = (String(localized: "Слишком много запросов."), String(localized: "Подожди или проверь лимит на сайте сервиса."))
-        case 500...: (why, whatToDo) = (String(localized: "У сервиса сбой."), String(localized: "Попробуй позже."))
-        default: (why, whatToDo) = (String(localized: "Сервис не принял запрос (код \(event.status))."), String(localized: "Агенту нужен другой запрос."))
+        case 401: (why, whatToDo) = (String(localized: "The key did not work."), local ? String(localized: "Enter the one set in the model's app.") : own
+            ? String(localized: "Replace the key. If it is right, delete the service and add it again, checking how to send the key.")
+            : String(localized: "Replace the key."))
+        case 402, 432, 433: (why, whatToDo) = (String(localized: "Out of credit."), String(localized: "Top up at the service's website."))
+        case 403: (why, whatToDo) = (String(localized: "The key is not allowed to do this."), String(localized: "Check the key's rights at the service's website."))
+        case 404: (why, whatToDo) = (String(localized: "The service did not find what was asked for."), String(localized: "The agent needs another request."))
+        case 429: (why, whatToDo) = (String(localized: "Too many requests."), String(localized: "Wait, or check the limit at the service's website."))
+        case 500...: (why, whatToDo) = (String(localized: "The service has a failure."), String(localized: "Try later."))
+        default: (why, whatToDo) = (String(localized: "The service did not accept the request (code \(event.status))."), String(localized: "The agent needs another request."))
         }
     }
 }

@@ -5,17 +5,17 @@ import Testing
 @testable import UI
 
 @Test func ownServicesGetALatinAddress() {
-    #expect(Rules.address(from: "Погода в Париже") == "pogoda-v-parizhe")
+    #expect(Rules.address(from: "Weather in Paris") == "weather-in-paris")
     func problem(_ title: String, host: String = "api.weather.example", header: String = "X-Key", paths: [String] = []) -> String? {
         Rules.problem(with: Service(id: Rules.address(from: title), title: title, host: host, header: header, paths: paths),
-                      among: [Service(id: "pogoda", title: "Погода", host: "a.example")])
+                      among: [Service(id: "weather", title: "Weather", host: "a.example")])
     }
-    #expect(problem("Карта") == nil)
-    #expect(problem("погода")?.contains("/pogoda уже занят") == true)
-    #expect(problem("OpenAI")?.contains("/openai уже занят") == true)
-    for bad in ["", "Карта\nВключить", "Карта «x»", "v1", "123", String(repeating: "к", count: 31)] { #expect(problem(bad) != nil, "\(bad)") }
-    for bad in ["a", "http://a.example", "a.example/x", "a.example:99999", "a.example {", "аpi.example"] { #expect(problem("Карта", host: bad) != nil, "\(bad)") }
-    #expect(problem("Карта", header: "X-Key\nHost") != nil && problem("Карта", paths: ["/a b"]) != nil)
+    #expect(problem("Map") == nil)
+    #expect(problem("weather")?.contains("/weather is taken") == true)
+    #expect(problem("OpenAI")?.contains("/openai is taken") == true)
+    for bad in ["", "Map\nSwitch on", "Map “x”", "v1", "123", String(repeating: "k", count: 31), "Карта", "Mаp", "Café"] { #expect(problem(bad) != nil, "\(bad)") }
+    for bad in ["a", "http://a.example", "a.example/x", "a.example:99999", "a.example {", "аpi.example"] { #expect(problem("Map", host: bad) != nil, "\(bad)") }
+    #expect(problem("Map", header: "X-Key\nHost") != nil && problem("Map", paths: ["/a b"]) != nil)
     for (text, host, base) in [(" https://API.weather.example/ ", "api.weather.example", ""), ("https://openrouter.ai/api/v1", "openrouter.ai", "/api/v1"),
                                ("https://a.example/v1/chat/completions", "a.example", "/v1")] {
         #expect(Rules.address(pasted: text) == (host, base))
@@ -36,12 +36,12 @@ import Testing
         Event(line: Substring(line.replacingOccurrences(of: "STATUS", with: status).replacingOccurrences(of: "REST", with: rest)))
     }
     let done = try #require(event("200"))
-    #expect(done.action(.search) == "Чтение страницы" && !done.isRefusal && done.seconds == 2.41)
+    #expect(done.action(.search) == "Page read" && !done.isRefusal && done.seconds == 2.41)
     let limit = try #require(event("402").flatMap { Refusal($0, title: "Firecrawl", own: false) })
-    #expect(limit.who == "Отказал сам Firecrawl" && limit.why == "Закончился лимит.")
+    #expect(limit.who == "Refused by Firecrawl" && limit.why == "Out of credit.")
     let off = try #require(event("403", #","refused":"switched_off""#).flatMap { Refusal($0, title: "Firecrawl", own: false) })
-    #expect(off.who == "Отказала Key Proxy" && off.why == "Firecrawl выключен." && off.offersToOpen)
-    #expect(Refusal(try #require(event("401")), title: "Погода", own: true)?.whatToDo.contains("как отправлять ключ") == true)
+    #expect(off.who == "Refused by Key Proxy" && off.why == "Firecrawl is switched off." && off.offersToOpen)
+    #expect(Refusal(try #require(event("401")), title: "Weather", own: true)?.whatToDo.contains("how to send the key") == true)
     #expect(Event(line: #"{"level":"info","ts":"2026-12-26T14:20:05.123+0100","msg":"started"}"#) == nil)
 }
 
@@ -76,8 +76,8 @@ import Testing
 
 @Test func theKindNamesTheRequest() {
     func action(_ path: String, _ kind: Kind) -> String { Event(time: Date(), service: "x", method: "POST", path: "/x" + path).action(kind) }
-    #expect(action("/openai/v1/chat/completions", .model) == "Запрос к модели" && action("/api/tags", .local) == "Список моделей")
-    #expect(action("/anything", .search) == "Поиск" && action("/v1/messages", .other) == "POST /v1/messages")
+    #expect(action("/openai/v1/chat/completions", .model) == "Model request" && action("/api/tags", .local) == "Model list")
+    #expect(action("/anything", .search) == "Search" && action("/v1/messages", .other) == "POST /v1/messages")
 }
 
 @Test func theFormFillsInWhatIsKnown() {

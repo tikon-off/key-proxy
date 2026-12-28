@@ -12,7 +12,7 @@ struct SheetView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).text(17, .semibold)
                 Text(text).text(13).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                HStack { Spacer(); Button("Понятно") { model.show(nil) }.buttonStyle(Pill(kind: .main)).keyboardShortcut(.defaultAction) }.padding(.top, 8)
+                HStack { Spacer(); Button("OK") { model.show(nil) }.buttonStyle(Pill(kind: .main)).keyboardShortcut(.defaultAction) }.padding(.top, 8)
             }.padding(24).frame(width: 395)
         }
     }
@@ -27,9 +27,9 @@ private struct Bottom: View {
         VStack(alignment: .leading, spacing: 12) {
             if saysWhy, let error = model.error { Text(error).text(12, .regular, .redInk).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
-                Text(model.busy ? "Жду пароль и проверяю…" : asks ? "Mac спросит пароль" : "").text(13, .regular, .faint)
+                Text(model.busy ? "Waiting for the password…" : asks ? "Needs your password" : "").text(13, .regular, .faint)
                 Spacer()
-                Button("Отмена") { model.show(nil) }.buttonStyle(Pill()).keyboardShortcut(.cancelAction)
+                Button("Cancel") { model.show(nil) }.buttonStyle(Pill()).keyboardShortcut(.cancelAction)
                 Button(title) { Task { await action() } }.buttonStyle(Pill(kind: kind, wide: width != nil)).frame(width: width).keyboardShortcut(.defaultAction).disabled(!ready)
             }.disabled(model.busy)
         }.padding(.top, 8)
@@ -80,32 +80,32 @@ struct AddSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Добавить ключ").text(17, .semibold)
+            Text("Add Key").text(17, .semibold)
             VStack(alignment: .leading, spacing: 14) {
                 kinds
                 HStack(spacing: 10) {
-                    Labeled(title: "Сервис") { companies }
-                    Labeled(title: "Название") { TextField("", text: $draft.name).field().focused($focus, equals: .name).disabled(none).accessibilityIdentifier("name") }
+                    Labeled(title: "Service") { companies }
+                    Labeled(title: "Name") { TextField("", text: $draft.name).field().focused($focus, equals: .name).disabled(none).accessibilityIdentifier("name") }
                 }
-                Labeled(title: "Адрес") {
+                Labeled(title: "Address") {
                     TextField("", text: Binding { draft.address } set: { draft.address(typed: $0) }).field(whole: draft.address)
                         .focused($focus, equals: .address).disabled(none).accessibilityIdentifier("address")
                 }
                 HStack(spacing: 10) {
-                    Labeled(title: "Ключ") {
+                    Labeled(title: "Key") {
                         KeyField(key: $draft.key, clipboard: $clipboard, prompt: keyPrompt).focused($focus, equals: .key).disabled(none || needsNoKey).accessibilityIdentifier("key")
                     }
-                    Labeled(title: "Включить") { term.disabled(none) }
+                    Labeled(title: "Switch on") { term.disabled(none) }
                 }
                 HStack(spacing: 10) {
-                    Labeled(title: "Как отправлять ключ") { TextField("", text: $draft.header).field(whole: draft.header).disabled(none) }
-                    Labeled(title: "Открытые пути") {
-                        TextField("", text: $draft.paths, prompt: none ? nil : Text("Все")).field(whole: draft.paths).disabled(none).accessibilityIdentifier("paths")
+                    Labeled(title: "How to send the key") { TextField("", text: $draft.header).field(whole: draft.header).disabled(none) }
+                    Labeled(title: "Open paths") {
+                        TextField("", text: $draft.paths, prompt: none ? nil : Text("All")).field(whole: draft.paths).disabled(none).accessibilityIdentifier("paths")
                     }
                 }
             }.disabled(model.busy)
             hint.frame(height: 32, alignment: .topLeading)
-            Bottom(model: model, title: there.map { "Открыть \($0.title)" } ?? "Сохранить", kind: .main, ready: there != nil || isReady,
+            Bottom(model: model, title: there.map { "Open \($0.title)" } ?? "Save", kind: .main, ready: there != nil || isReady,
                    asks: there == nil, saysWhy: false, width: 152) {
                 if let there { model.page = .service(there.id); model.show(nil) } else { await save() }
             }.padding(.top, -8)
@@ -114,27 +114,27 @@ struct AddSheet: View {
 
     private var keyPrompt: String? {
         if none { return nil }
-        if needsNoKey { return String(localized: "Не нужен") }
+        if needsNoKey { return String(localized: "Not needed") }
         if let there { return there.last4 == nil ? nil : there.dots }
-        return draft.kind == .local ? String(localized: "Можно не заполнять") : nil
+        return draft.kind == .local ? String(localized: "Optional") : nil
     }
 
     /// One line, or two; its place is always kept.
     private var hint: some View {
         let service = service, elsewhere = !none && service.isElsewhere, more = !none && service.opensMore
         let text: String = if let error = model.error { error }
-            else if none { String(localized: "Выбери сервис: что известно, заполнится само.") }
-            else if let there { String(localized: "\(there.title) уже добавлен. Для второго ключа дай другое название.") }
-            else if elsewhere, let ours { String(localized: "Адрес не обычный для \(ours.title): ключ уйдёт туда.") + (more ? String(localized: " Открыто больше обычного.") : "") }
-            else if more { String(localized: "Агентам откроется больше обычного.") }
-            else if draft.kind == .local { String(localized: "Порт есть в настройках программы.") }
-            else if draft.address.isEmpty && draft.kind == .model { String(localized: "Адрес: base URL из документов сервиса, целиком.") }
-            else if service.paths.isEmpty { draft.choice == "github" ? String(localized: "Агентам откроется всё, что разрешает ключ: создай ключ с малыми правами.") : String(localized: "Агентам откроется всё, что разрешает ключ.") }
-            else { String(localized: "Ключ будет уходить только на этот адрес.") }
+            else if none { String(localized: "Choose a service: what is known fills in by itself.") }
+            else if let there { String(localized: "\(there.title) is already added. For a second key, give another name.") }
+            else if elsewhere, let ours { String(localized: "Not the usual address of \(ours.title): the key will go there.") + (more ? String(localized: " More is open than usual.") : "") }
+            else if more { String(localized: "Agents will get more than usual.") }
+            else if draft.kind == .local { String(localized: "The model's app shows the port in its settings.") }
+            else if draft.address.isEmpty && draft.kind == .model { String(localized: "Address: the whole base URL from the service's documents.") }
+            else if service.paths.isEmpty { draft.choice == "github" ? String(localized: "Agents will get everything the key allows: make a key with few rights.") : String(localized: "Agents will get everything the key allows.") }
+            else { String(localized: "The key will go only to this address.") }
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text).text(12, .regular, model.error != nil || elsewhere || more ? .redInk : .faint).lineLimit(2).help(text)
             if model.error == nil, there == nil, elsewhere || more {
-                Button { draft.usual() } label: { Text("Вернуть обычное").text(12, .medium, .blueInk) }.buttonStyle(.plain).fixedSize().accessibilityIdentifier("usual")
+                Button { draft.usual() } label: { Text("Restore Usual").text(12, .medium, .blueInk) }.buttonStyle(.plain).fixedSize().accessibilityIdentifier("usual")
             }
         }
     }
@@ -149,9 +149,9 @@ struct AddSheet: View {
         clipboard.wipe()
         model.page = .service(service.id)
         model.show(answer.checked ? nil : service.isLocal
-            ? .note(title: String(localized: "Сервис добавлен"), text: String(localized: "Но \(service.title) сейчас не отвечает. Запусти программу и её сервер, и агенты смогут обращаться к модели."))
-            : .note(title: String(localized: "Ключ сохранён, но не проверен"),
-                    text: String(localized: "Проверить ключ \(service.title) бесплатно нельзя. Подошёл ли он, будет видно после первого обращения.")))
+            ? .note(title: String(localized: "Service added"), text: String(localized: "But \(service.title) does not answer now. Start the app and its server, and agents can reach the model."))
+            : .note(title: String(localized: "Key saved, not checked"),
+                    text: String(localized: "\(service.title) has no free way to check a key. Whether it works will show at the first request.")))
     }
 
     // MARK: what kind, whose, and for how long
@@ -179,7 +179,7 @@ struct AddSheet: View {
     private var companies: some View {
         Menu {
             ForEach(choices, id: \.self) { id in Button(title(id, inMenu: true)) { choose(id); toFields() } }
-        } label: { menuLabel(draft.choice.map { title($0, inMenu: false) } ?? String(localized: "Выбери")) }
+        } label: { menuLabel(draft.choice.map { title($0, inMenu: false) } ?? String(localized: "Choose")) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).focusable(false).field().ring(focus == .service && model.byKeyboard, 8)
             .stops($focus, .service, .upArrow, .downArrow) { step in next(choices, draft.choice, step).map(choose) }
             .accessibilityIdentifier("service")
@@ -202,9 +202,9 @@ struct AddSheet: View {
     private var choices: [String] { catalog.filter { $0.sort == draft.kind }.map(\.id) + [""] }
     private func title(_ id: String, inMenu: Bool) -> String {
         guard let service = known(id) else {
-            return switch draft.kind { case .model, .local: String(localized: "Другая…"); case .search: String(localized: "Другой…"); case .other: String(localized: "Свой сервис…") }
+            return switch draft.kind { case .model, .local: String(localized: "Other…"); case .search: String(localized: "Other…"); case .other: String(localized: "Own service…") }
         }
-        return inMenu && model.services.contains { $0.id == id } ? String(localized: "\(service.title) — уже добавлен") : service.title
+        return inMenu && model.services.contains { $0.id == id } ? String(localized: "\(service.title) — already added") : service.title
     }
     private func choose(_ kind: Kind) {
         if kind != draft.kind { draft = Draft(kind: kind) }
@@ -239,25 +239,25 @@ private struct ReplaceSheet: View {
         let away = service.isLocal && service.last4 != nil && cleaned(key).isEmpty    // an empty field takes the key away
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(service.last4 == nil ? "Ввести ключ \(service.title)" : "Заменить ключ \(service.title)").text(17, .semibold)
-                if let added = service.added { Text("Сейчас \(service.dots), добавлен \(Words.date(added, "d MMMM"))").text(13, .regular, .faint) }
+                Text(service.last4 == nil ? "Enter Key for \(service.title)" : "Replace Key for \(service.title)").text(17, .semibold)
+                if let added = service.added { Text("Now \(service.dots), added \(Words.date(added, "MMMM d"))").text(13, .regular, .faint) }
             }
-            Labeled(title: "Новый ключ") {
+            Labeled(title: "New key") {
                 KeyField(key: $key, clipboard: $clipboard).focused($typing).onAppear { typing = true }.disabled(model.busy)
-                Hint(service.isLocal ? String(localized: "Тот, что задан в настройках программы.") + (service.last4 == nil ? "" : String(localized: " Чтобы убрать только ключ, оставь поле пустым."))
+                Hint(service.isLocal ? String(localized: "The one set in the model app's settings.") + (service.last4 == nil ? "" : String(localized: " To remove only the key, leave the field empty."))
                      : service.ours?.id == "brave" || service.ours == nil || service.isElsewhere
-                     ? String(localized: "Новый ключ создаётся на сайте сервиса. Проверить его заранее нельзя: старый сотрётся сразу. Срок доступа не изменится.")
-                     : String(localized: "Новый ключ создаётся на сайте сервиса. Старый сотрётся, когда сервис примет новый. Срок доступа не изменится."))
+                     ? String(localized: "Make the new key at the service's website. It cannot be checked first: the old one is erased at once. The time switched on does not change.")
+                     : String(localized: "Make the new key at the service's website. The old one is erased once the service accepts the new one. The time switched on does not change."))
             }
-            Bottom(model: model, title: away ? "Убрать ключ" : service.last4 == nil ? "Сохранить" : "Заменить", kind: .main, ready: away || !cleaned(key).isEmpty) {
+            Bottom(model: model, title: away ? "Remove Key" : service.last4 == nil ? "Save" : "Replace", kind: .main, ready: away || !cleaned(key).isEmpty) {
                 let key = cleaned(key), old = service
                 if !away, let problem = Rules.problem(withKey: key, for: service) { model.error = problem; return }
                 guard let answer = await model.make(.replace(id: service.id, key: key)) else { return }
                 clipboard.wipe()
                 if old.isLocal { model.show(nil); return }
-                let first = answer.checked ? String(localized: "\(old.title) принял новый ключ.") : String(localized: "Новый ключ не проверен: у \(old.title) нет бесплатной проверки.")
-                let second = old.last4 == nil ? "" : String(localized: " Старый ключ \(old.dots) на сайте сервиса ещё действует: удали его там.")
-                model.show(.note(title: String(localized: "Ключ сохранён"), text: first + second))
+                let first = answer.checked ? String(localized: "\(old.title) accepted the new key.") : String(localized: "The new key is not checked: \(old.title) has no free check.")
+                let second = old.last4 == nil ? "" : String(localized: " The old key \(old.dots) still works at the service: delete it there.")
+                model.show(.note(title: String(localized: "Key saved"), text: first + second))
             }
         }.padding(24).frame(width: 415)
     }
@@ -267,17 +267,17 @@ private struct DeleteSheet: View {
     let model: Model, service: Service
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(service.last4 == nil || service.isLocal ? "Удалить \(service.title)?" : "Удалить ключ \(service.title)?").text(17, .semibold)
+            Text(service.last4 == nil || service.isLocal ? "Delete \(service.title)?" : "Delete Key for \(service.title)?").text(17, .semibold)
             Group {
                 if service.isLocal {
-                    Text("Через Key Proxy к модели будет не обратиться. Сама программа с моделью останется как была.")
-                    if service.last4 != nil { Text("Ключ тоже сотрётся. Чтобы убрать только ключ, нажми «Заменить…» и оставь поле пустым.").foregroundStyle(Color.faint) }
+                    Text("The model can no longer be reached through Key Proxy. The model's app itself stays as it is.")
+                    if service.last4 != nil { Text("The key is erased too. To remove only the key, click “Replace…” and leave the field empty.").foregroundStyle(Color.faint) }
                 } else {
-                    Text("Агенты сразу потеряют доступ к сервису. Программа забудет ключ. Чтобы вернуть доступ, вставь его ещё раз или создай новый.")
-                    Text("На сайте сервиса ключ продолжит действовать. Если он больше не нужен, удали его и там.").foregroundStyle(Color.faint)
+                    Text("Agents lose access to the service at once. Key Proxy forgets the key. To give access back, paste it again or make a new one.")
+                    Text("The key keeps working at the service. If it is no longer needed, delete it there too.").foregroundStyle(Color.faint)
                 }
             }.text(13).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-            Bottom(model: model, title: "Удалить", kind: .danger, ready: true) {
+            Bottom(model: model, title: "Delete", kind: .danger, ready: true) {
                 if await model.make(.delete(id: service.id)) != nil { model.show(nil) }
             }
         }.padding(24).frame(width: 395)

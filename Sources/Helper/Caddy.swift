@@ -34,7 +34,7 @@ struct Caddy {
         defer { unlink(trial) }
         let answer = run("/usr/bin/sudo", "-u", account, program ?? "\(store.dir)/caddy",
                          "adapt", "--adapter", "caddyfile", "--config", trial)
-        if answer.code != 0 { throw Failure("Caddy не принял новые настройки: \(answer.text.suffix(300))") }
+        if answer.code != 0 { throw Failure("Caddy did not accept the new settings: \(answer.text.suffix(300))") }
     }
 
     /// Puts the services into force without stopping anything. If that fails, the old configuration stays.
@@ -48,7 +48,7 @@ struct Caddy {
         if wait(for: revision(in: text), seconds: 10) { return }
         if let old { try store.write(old, to: config, mode: 0o644) }
         run("/bin/launchctl", "kill", "SIGUSR1", "system/\(label)")
-        throw Failure("Новые настройки не заработали, прежние оставлены.")
+        throw Failure("The new settings did not work; the earlier ones are kept.")
     }
 
     func revision(in text: String) -> String {
@@ -76,7 +76,7 @@ struct Caddy {
         let users = fields.filter { $0.hasPrefix("u") }.map { $0.dropFirst() }
         if let ours = accountIDs()?.0, users.contains(where: { $0 == String(ours) }) { return Health(running: true) }
         if let other = fields.first(where: { $0.hasPrefix("c") }) {
-            return Health(running: false, reason: "Её место заняла программа «\(other.dropFirst().prefix(40))»: закрой её.")
+            return Health(running: false, reason: "Its port is taken by the program “\(other.dropFirst().prefix(40))”: quit it.")
         }
         return Health(running: false)
     }
@@ -94,7 +94,7 @@ struct Caddy {
         return false
     }
 
-    /// «Запустить снова»: writes the configuration afresh, in case it was the reason.
+    /// "Start Again": writes the configuration afresh, in case it was the reason.
     func restart() throws -> Health {
         let text = caddyfile(services: try store.services(), dir: store.dir)
         try check(text)

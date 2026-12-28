@@ -12,8 +12,8 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 /// Asks the service with a request that costs nothing.
 func tryKey(_ key: String, for service: Service) -> Verdict {
     let free = ["anthropic": "/v1/messages/count_tokens", "openai": "/v1/models", "mistral": "/v1/models",
-                "gemini": "/v1beta/openai/models", "deepseek": "/user/balance", "kimi-api": "/v1/models", "kimi-api-kitay": "/v1/models",
-                "kimi-code": "/coding/v1/models", "kimi-code-kitay": "/coding/v1/models", "openrouter": "/api/v1/key",
+                "gemini": "/v1beta/openai/models", "deepseek": "/user/balance", "kimi-api": "/v1/models", "kimi-api-china": "/v1/models",
+                "kimi-code": "/coding/v1/models", "kimi-code-china": "/coding/v1/models", "openrouter": "/api/v1/key",
                 "opencode-go": "/inference/go/v1/models", "tavily": "/usage", "firecrawl": "/v2/team/credit-usage",
                 "exa": "/search",    // without a question: a good key is told that one is missing
                 "github": "/rate_limit"]

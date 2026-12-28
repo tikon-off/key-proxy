@@ -27,14 +27,14 @@ public final class HelperClient: Sendable {
         guard AuthorizationCreate(nil, nil, [], &own) == errAuthorizationSuccess, let own,
               AuthorizationMakeExternalForm(own, &form) == errAuthorizationSuccess,
               let request = try? JSONEncoder().encode(change) else {
-            return Answer(error: String(localized: "Mac не смог спросить пароль."))
+            return Answer(error: String(localized: "The Mac could not ask for the password."))
         }
         defer { AuthorizationFree(own, [.destroyRights]) }
         let window = withUnsafeBytes(of: form) { Data($0) }
         let data = await call(Data()) { $0.change(request, authorization: window, reply: $1) }
         afterwards(own)
         return (try? JSONDecoder().decode(Answer.self, from: data))
-            ?? Answer(error: String(localized: "Служебная часть Key Proxy не ответила. Посмотри, что изменилось, и попробуй ещё раз."))
+            ?? Answer(error: String(localized: "Key Proxy's helper did not answer. Look at what changed and try again."))
     }
 
     public func switchOff(_ id: String) async -> Bool { await call(false) { $0.switchOff(id, reply: $1) } }
@@ -44,6 +44,6 @@ public final class HelperClient: Sendable {
 
     private func health(_ body: @escaping (HelperProtocol, @escaping (Data) -> Void) -> Void) async -> Health {
         (try? JSONDecoder().decode(Health.self, from: await call(Data(), body)))
-            ?? Health(running: false, reason: String(localized: "Её служебная часть не отвечает."))
+            ?? Health(running: false, reason: String(localized: "Its helper does not answer."))
     }
 }

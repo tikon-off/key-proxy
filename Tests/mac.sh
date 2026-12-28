@@ -65,7 +65,7 @@ asked() {
 # Removes the program. macOS asks in a window about the account; only the real mouse can answer.
 remove() {
     sudo $D/helper uninstall > /tmp/removal 2>&1 & local job=$!
-    until grep -q "управлять компьютером" /tmp/removal || ! kill -0 $job 2>/dev/null; do sleep 1; done
+    until grep -q "administer the computer" /tmp/removal || ! kill -0 $job 2>/dev/null; do sleep 1; done
     sleep 5; kill -0 $job 2>/dev/null && echo "HAND click:571,328" >&2
     wait $job; cat /tmp/removal
 }
@@ -125,7 +125,7 @@ part_move() {
     has "old version works" "$(get /weather/x)" 200
     echo "== a line of the old list that would send a key elsewhere"
     sudo cp $D/services /tmp/services; echo 'openai|https://elsewhere.test|Authorization: Bearer|all' | sudo tee -a $D/services >/dev/null
-    has "is refused by name" "$(install_package)" "«openai» из прежнего списка не подходит"
+    has "is refused by name" "$(install_package)" "“openai” of the earlier list does not fit"
     has "the old version goes on" "$(get /weather/x)" 200
     [ -f $D/services.json ] && no "the new list is left behind" || ok "and nothing new is in force"
     sudo cp /tmp/services $D/services
@@ -139,8 +139,8 @@ while True:
     except OSError: s.close(); time.sleep(0.01)
 P
     local said; said=$(install_package); echo "$said"
-    has "the failure names the program" "$said" "заняла программа"
-    has "and says the old version is stopped" "$said" "ОСТАНОВЛЕНА"
+    has "the failure names the program" "$said" "taken by the program"
+    has "and says the old version is stopped" "$said" "STOPPED"
     [ -f $D/services.json ] && no "the new list is left behind" || ok "nothing of the new version is in force"
     kill $thief; sleep 14
     has "the old version comes back by itself" "$(get /weather/x)" 200
@@ -168,8 +168,8 @@ api.weather.test /any/path own-old-key-W111"
     local sum=0000
     said=$(/usr/bin/sudo /bin/sh -c 'PATH=/usr/bin:/bin; D=/Library/KeyProxy/next; rm -rf $D; mkdir -p $D && cat > $D/a && echo "'"$sum"'  $D/a" | shasum -a 256 -c && echo RUN' < out/KeyProxy.archive 2>&1)
     hasnt "a wrong sum stops the installation" "$said" RUN
-    has "the removal says what macOS will ask" "$(remove)" "Если macOS спросит"
-    has "and that the account is gone" "$(cat /tmp/removal)" "Учётная запись удалена"
+    has "the removal says what macOS will ask" "$(remove)" "If macOS asks"
+    has "and that the account is gone" "$(cat /tmp/removal)" "The account is removed"
     ls -d $D /Library/Launch*/local.key-proxy* 2>/dev/null && no "something is left" || ok "nothing is left"
     fails "the account is gone" id _keyproxy
 }
@@ -180,7 +180,7 @@ part_stranger() {
     cp .build/debug/TestClient /tmp/client; codesign -f -s - -o runtime /tmp/client 2>/dev/null
     local helper; helper=$(pgrep -f "^$D/helper")
     [ -n "$helper" ] && ok "the helper runs because the window has called it" || no "no helper runs"
-    has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "не ответила"
+    has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "did not answer"
     has "nor may it switch off" "$(/tmp/client off openai)" refused
     has "OpenAI is still on" "$(get /openai/v1/models)" 200
     press off; sleep 1
@@ -198,14 +198,14 @@ part_changes() {
     [ $BAD = 0 ] || return    # nothing below can work
     has "OpenAI works" "$(get /openai/v1/models)" 200
     has "with that key" "$(tail -1 $SEEN)" "api.openai.com /v1/models sk-good-0001Ab12"
-    has "a refused key is not kept" "$(asked add-refused $PASSWORD add mistral sk-bad-0002 60)" "не принял"
-    has "nor when the service is down" "$(asked add-down $PASSWORD add mistral sk-down-0003 60)" "не ответил"
-    has "a redirect is not followed" "$(asked add-moved $PASSWORD add mistral sk-moved-0004 60)" "не ответил"
+    has "a refused key is not kept" "$(asked add-refused $PASSWORD add mistral sk-bad-0002 60)" "did not accept"
+    has "nor when the service is down" "$(asked add-down $PASSWORD add mistral sk-down-0003 60)" "did not answer"
+    has "a redirect is not followed" "$(asked add-moved $PASSWORD add mistral sk-moved-0004 60)" "did not answer"
     hasnt "the key did not go elsewhere" "$(cat $SEEN)" elsewhere.test
     has "Mistral is not there" "$(get /mistral/v1/models)" no_key
-    has "add an own service" "$(asked add-own $PASSWORD add "Погода" own-good-0005Zz99 15 api.weather.test)" "done, checked: false"
-    has "at its Latin address" "$(get /pogoda/v1/x)" 200
-    has "the longest texts fit" "$(asked add-longest cancel add "Прогноз погоды в Париже ночами" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443)" cancelled
+    has "add an own service" "$(asked add-own $PASSWORD add "Forecast" own-good-0005Zz99 15 api.weather.test)" "done, checked: false"
+    has "at its Latin address" "$(get /forecast/v1/x)" 200
+    has "the longest texts fit" "$(asked add-longest cancel add "Weather forecast for Paris now" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443)" cancelled
     has "add Firecrawl" "$(asked add-firecrawl $PASSWORD add firecrawl fc-good-0007Qq77 60)" "checked: true"
     echo "== models: another vendor, and on this Mac"
     has "add another model" "$(asked add-model $PASSWORD model "Groq" groq-good-0011Mm33 0 api.weather.test /openai/v1)" "done, checked: false"
@@ -213,30 +213,30 @@ part_changes() {
     has "its key goes there, not the one the program sent" "$(cat $SEEN)" "api.weather.test /openai/v1/chat/completions groq-good-0011Mm33"
     has "nothing but the model is open" "$(get /groq/openai/v1/files)" path_not_allowed
     echo "== a known company, corrected"
-    has "a second key of OpenAI" "$(asked add-second $PASSWORD draft openai "OpenAI рабочий" sk-good-0014Tt55 0)" "done, checked: true"
-    : > $SEEN; get /openai-rabochiy/v1/models >/dev/null; get /openai/v1/models >/dev/null
+    has "a second key of OpenAI" "$(asked add-second $PASSWORD draft openai "OpenAI work" sk-good-0014Tt55 0)" "done, checked: true"
+    : > $SEEN; get /openai-work/v1/models >/dev/null; get /openai/v1/models >/dev/null
     has "each address has its own" "$(cat $SEEN)" "api.openai.com /v1/models sk-good-0014Tt55
 api.openai.com /v1/models sk-good-0001Ab12"
-    has "a refused second key is not kept" "$(asked add-second-refused $PASSWORD draft openai "OpenAI третий" sk-bad-0015 0)" "не принял"
-    has "an address that is not usual" "$(asked add-elsewhere $PASSWORD draft openai "OpenAI чужой" sk-good-0016Vv66 0 api.weather.test/openai/v1)" "done, checked: false"
-    : > $SEEN; get /openai-chuzhoy/openai/v1/models >/dev/null; has "is used as it was approved" "$(cat $SEEN)" "api.weather.test /openai/v1/models sk-good-0016Vv66"
-    has "a taken name is refused" "$("$APP" draft openai "OpenAI" sk-good-0017 0 api.weather.test/v1)" "уже занят"
-    has "the longest warning fits" "$(asked add-longest-warning cancel draft kimi-code-kitay "Прогноз погоды в Париже ночами" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443/a-very-long-path-of-40-character/api/v1 /files)" cancelled
-    has "the longest address fits" "$(asked add-longest-model cancel model "Прогноз погоды в Париже ночами" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443 /a-very-long-path-of-40-character/api/v1)" cancelled
+    has "a refused second key is not kept" "$(asked add-second-refused $PASSWORD draft openai "OpenAI third" sk-bad-0015 0)" "did not accept"
+    has "an address that is not usual" "$(asked add-elsewhere $PASSWORD draft openai "OpenAI other" sk-good-0016Vv66 0 api.weather.test/openai/v1)" "done, checked: false"
+    : > $SEEN; get /openai-other/openai/v1/models >/dev/null; has "is used as it was approved" "$(cat $SEEN)" "api.weather.test /openai/v1/models sk-good-0016Vv66"
+    has "a taken name is refused" "$("$APP" draft openai "OpenAI" sk-good-0017 0 api.weather.test/v1)" "is taken"
+    has "the longest warning fits" "$(asked add-longest-warning cancel draft kimi-code-china "Weather forecast for Paris now" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443/a-very-long-path-of-40-character/api/v1 /files)" cancelled
+    has "the longest address fits" "$(asked add-longest-model cancel model "Weather forecast for Paris now" own-good-0006Yy88 0 a-very-long-name-of-service.of-some-company.example.com:8443 /a-very-long-path-of-40-character/api/v1)" cancelled
     python3 tests/upstream.py - $SEEN 11434 & local ollama=$!; python3 tests/upstream.py - $SEEN 1234 sk-lm-good-0012 & sleep 1
     has "add Ollama without a key" "$(asked add-ollama $PASSWORD add ollama "" 60)" "done, checked: true"
     has "it is in the list" "$(get /)" '"ollama":true'
     : > $SEEN; has "it answers" "$(get /ollama/api/tags)" 200; has "without a key" "$(cat $SEEN)" "127.0.0.1:11434 /api/tags none"
     has "nobody can download a model through it" "$(get /ollama/api/pull)" path_not_allowed
-    has "a local model is not at another address" "$("$APP" local "Мой" "" 0 192.168.1.2:80)" "error: Порт: число"
-    has "nor is it this program itself" "$("$APP" local "Мой" "" 0 127.0.0.1:8091)" "error: Порт 8091"
-    has "LM Studio wants its key" "$(asked add-lm-none $PASSWORD add lm-studio "" 0)" "требует ключ"
+    has "a local model is not at another address" "$("$APP" local "Mine" "" 0 192.168.1.2:80)" "error: Port: a number"
+    has "nor is it this program itself" "$("$APP" local "Mine" "" 0 127.0.0.1:8091)" "error: Port 8091"
+    has "LM Studio wants its key" "$(asked add-lm-none $PASSWORD add lm-studio "" 0)" "wants a key"
     has "add LM Studio with its key" "$(asked add-lm $PASSWORD add lm-studio sk-lm-good-0012 0)" "done, checked: true"
     : > $SEEN; get /lm-studio/v1/models >/dev/null; has "which goes there" "$(cat $SEEN)" "127.0.0.1:1234 /v1/models sk-lm-good-0012"
-    has "a key for Ollama's port" "$(asked add-local $PASSWORD local "Моя модель" loc-good-0013Nn44 0 127.0.0.1:11434)" "done, checked: true"
-    has "is taken away again" "$(asked take-away $PASSWORD replace moya-model "")" done
-    fails "its file is gone" sudo test -e $D/private/moya-model.key
-    : > $SEEN; get /moya-model/v1/models >/dev/null; has "and requests go without it" "$(cat $SEEN)" "127.0.0.1:11434 /v1/models none"
+    has "a key for Ollama's port" "$(asked add-local $PASSWORD local "My model" loc-good-0013Nn44 0 127.0.0.1:11434)" "done, checked: true"
+    has "is taken away again" "$(asked take-away $PASSWORD replace my-model "")" done
+    fails "its file is gone" sudo test -e $D/private/my-model.key
+    : > $SEEN; get /my-model/v1/models >/dev/null; has "and requests go without it" "$(cat $SEEN)" "127.0.0.1:11434 /v1/models none"
     kill $ollama; sleep 1; has "a program that does not run is named" "$(get /ollama/api/tags)" local_not_running
     "$APP" off ollama >/dev/null; has "it is switched off like the others" "$(get /ollama/api/tags)" switched_off
     echo "== the password"
@@ -244,14 +244,14 @@ api.openai.com /v1/models sk-good-0001Ab12"
     has "cancelled" "$(asked delete cancel delete openai)" cancelled
     has "OpenAI is still there" "$(get /openai/v1/models)" 200
     "$APP" delete openai >/tmp/first 2>&1 & sleep 2
-    has "a second window cannot be slipped in" "$("$APP" delete firecrawl)" "уже спрашивает"
+    has "a second window cannot be slipped in" "$("$APP" delete firecrawl)" "already asking"
     has "switching off works meanwhile" "$("$APP" off firecrawl)" off
     has "at once" "$(get /firecrawl/v2/search)" switched_off
     /tmp/keys cancel; sleep 1
     /usr/bin/security authorizationdb write local.key-proxy.change allow 2>/dev/null & /tmp/keys cancel; wait $!
     has "the rule that asks for the password is not changed" "$(security authorizationdb read local.key-proxy.change 2>/dev/null)" "<string>user</string>"
     echo "== replace, switch on"
-    has "a refused key does not replace" "$(asked replace-refused $PASSWORD replace firecrawl fc-bad-0008)" "не принял"
+    has "a refused key does not replace" "$(asked replace-refused $PASSWORD replace firecrawl fc-bad-0008)" "did not accept"
     has "still off after that" "$(get /firecrawl/v2/search)" switched_off
     has "switch on for 15 minutes" "$(asked on-15 $PASSWORD on firecrawl 15)" "done"
     get /firecrawl/v2/search >/dev/null; has "the old key is still in use" "$(tail -1 $SEEN)" fc-good-0007Qq77
@@ -260,8 +260,8 @@ api.openai.com /v1/models sk-good-0001Ab12"
     local left=$(( $(cat $D/on/firecrawl) - $(date +%s) )); [ $left -gt 600 ] && [ $left -le 900 ] && ok "the time limit stayed: $left s" || no "time limit: $left s"
     has "for an hour" "$(asked on-60 cancel on firecrawl 60)" cancelled
     has "until switched off" "$(asked on-0 cancel on firecrawl 0)" cancelled
-    echo $(( $(date +%s) + 2 )) | sudo tee $D/on/pogoda >/dev/null; sudo launchctl kill KILL system/local.key-proxy.helper; sleep 3
-    has "it runs out with helper and window closed" "$(get /pogoda/v1/x)" switched_off
+    echo $(( $(date +%s) + 2 )) | sudo tee $D/on/forecast >/dev/null; sudo launchctl kill KILL system/local.key-proxy.helper; sleep 3
+    has "it runs out with helper and window closed" "$(get /forecast/v1/x)" switched_off
     echo "== failures in the middle"
     local list; list=$(cat $D/services.json); sudo chflags uchg $D/Caddyfile
     has "the configuration cannot be written" "$(asked add-failed $PASSWORD add mistral sk-good-0010 0)" "error"
@@ -273,9 +273,9 @@ api.openai.com /v1/models sk-good-0001Ab12"
     has "Caddy comes back after a crash" "$(get /openai/v1/models)" 200
     sudo launchctl bootout system/local.key-proxy; sleep 1; python3 -m http.server 8091 --bind 127.0.0.1 >/dev/null 2>&1 & local thief=$!
     for _ in $(seq 40); do nc -z 127.0.0.1 8091 && break; sleep 0.5; done
-    has "the real reason is known" "$("$APP" health)" "заняла программа"
-    has "also after «Запустить снова»" "$("$APP" restart)" "заняла программа"
-    kill $thief; has "«Запустить снова»" "$("$APP" restart)" "running: true"
+    has "the real reason is known" "$("$APP" health)" "taken by the program"
+    has "also after Start Again" "$("$APP" restart)" "taken by the program"
+    kill $thief; has "Start Again" "$("$APP" restart)" "running: true"
     echo "== delete"
     has "delete" "$(asked delete-done $PASSWORD delete openai)" done
     has "access is gone at once" "$(get /openai/v1/models)" no_key

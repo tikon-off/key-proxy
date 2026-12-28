@@ -13,7 +13,7 @@ struct Store {
     func onFile(_ id: String) -> String { "\(dir)/\(Place.on)/\(id)" }
 
     func services() throws -> [Service] {
-        guard let data = FileManager.default.contents(atPath: servicesFile) else { throw Failure("нет списка сервисов") }
+        guard let data = FileManager.default.contents(atPath: servicesFile) else { throw Failure("no list of services") }
         return try JSONDecoder().decode([Service].self, from: data)
     }
 
@@ -28,14 +28,14 @@ struct Store {
         let new = path + ".new"
         unlink(new)
         let file = open(new, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o400)
-        guard file >= 0 else { throw Failure("не получилось записать \(path)") }
+        guard file >= 0 else { throw Failure("could not write \(path)") }
         defer { close(file) }
         let written = data.withUnsafeBytes { Darwin.write(file, $0.baseAddress, $0.count) }
         guard written == data.count, fchmod(file, mode) == 0,
               owner == nil || fchown(file, owner!.0, owner!.1) == 0,
               fsync(file) == 0, rename(new, path) == 0 else {
             unlink(new)
-            throw Failure("не получилось записать \(path)")
+            throw Failure("could not write \(path)")
         }
     }
 
@@ -66,17 +66,17 @@ struct Store {
         var own: [Service] = []
         for line in FileManager.default.fileExists(atPath: list) ? try String(contentsOfFile: list, encoding: .utf8).split(separator: "\n") : [] {
             let part = line.components(separatedBy: "|")
-            guard part.count == 4, part[1].hasPrefix("https://"), part[3].contains(where: { $0 != " " }) else { throw Failure("непонятная строка в \(list): \(line)") }
+            guard part.count == 4, part[1].hasPrefix("https://"), part[3].contains(where: { $0 != " " }) else { throw Failure("unclear line in \(list): \(line)") }
             let paths = part[3] == "all" ? [] : part[3].split(separator: " ").map(String.init), host = String(part[1].dropFirst(8)).lowercased()
             var service = Service(id: part[0], title: part[0], host: host, header: part[2], paths: paths), problem: String?
             if let ours = known(part[0]), ours.host == host || inScript.contains(ours.id) {
                 service.title = ours.title    // it may have its own limits there, but its key goes nowhere else
-                problem = ours.host != host ? "Адрес этого сервиса другой: \(ours.host)."
-                    : own.contains { $0.id == service.id } ? "Он там дважды." : Rules.problem(withTargetOf: service)
+                problem = ours.host != host ? "Its usual address is \(ours.host)."
+                    : own.contains { $0.id == service.id } ? "It is there twice." : Rules.problem(withTargetOf: service)
             } else { problem = Rules.problem(with: service, among: own, old: true) }
             if let problem {
-                throw Failure("сервис «\(part[0])» из прежнего списка не подходит. \(problem) Ничего не изменилось. "
-                    + "Удали его прежней программой (sudo \(dir)/key-proxy remove <название>), повтори установку и добавь его в окне.")
+                throw Failure("the service “\(part[0])” of the earlier list does not fit. \(problem) Nothing changed. "
+                    + "Remove it with the earlier program (sudo \(dir)/key-proxy remove <name>), install again and add it in the window.")
             }
             own.append(service)
         }

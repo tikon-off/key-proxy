@@ -44,7 +44,7 @@ struct KeyMark: View {
         return true
     }
     image.isTemplate = !marked    // a template takes the colour of the menu bar, but has no red
-    image.accessibilityDescription = marked ? String(localized: "Key Proxy: есть отказ") : "Key Proxy"
+    image.accessibilityDescription = marked ? String(localized: "Key Proxy: a refusal") : "Key Proxy"
     return image
 }
 
@@ -120,28 +120,21 @@ func symbol(for kind: Kind) -> String {
 }
 
 enum Words {
-    static let locale = Locale(identifier: "ru")
+    static let locale = Locale(identifier: "en_US")
     static func date(_ date: Date, _ format: String) -> String {
         let f = DateFormatter(); f.locale = locale; f.dateFormat = format
         return f.string(from: date)
     }
     static func minutes(_ n: Int) -> String {
-        if n % 10 == 1 && n % 100 != 11 { return "\(n) минуту" }
-        if (2...4).contains(n % 10) && !(12...14).contains(n % 100) { return "\(n) минуты" }
-        return "\(n) минут"
+        n == 1 ? "1 minute" : "\(n) minutes"
     }
     static func day(_ date: Date, now: Date) -> String {
-        let calendar = Calendar.current, day = Words.date(date, "d MMMM")
-        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Сегодня, \(day)") }
+        let calendar = Calendar.current, day = Words.date(date, "MMMM d")
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today, \(day)") }
         if let before = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: before) {
-            return String(localized: "Вчера, \(day)")
+            return String(localized: "Yesterday, \(day)")
         }
         return day
     }
     static func seconds(_ s: Double) -> String { s.formatted(.number.precision(.fractionLength(1)).locale(locale)) }
-    /// For the middle of a sentence; a name in Latin letters keeps its capital.
-    static func small(_ text: String) -> String {
-        if text.first?.isASCII ?? true { return text }
-        return text.prefix(1).lowercased() + text.dropFirst()
-    }
 }
