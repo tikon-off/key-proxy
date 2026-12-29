@@ -14,7 +14,7 @@ With Key Proxy:
 
 - **The agent never holds the key.** It sends requests to `http://127.0.0.1:8091/<service>/...` without one. The keys are in a folder only root can read, and the proxy that adds them runs under its own macOS account, not yours.
 - **Every change needs your macOS password**: adding, replacing, deleting or switching on a key. So an agent cannot quietly add a service of its own or send a key to another address. The password window says exactly what will change.
-- **Only what an agent needs is open.** For a known service that is asking the model or searching, not managing keys or billing. A service can be switched on for 15 minutes or an hour, and switches off by itself.
+- **Only what an agent needs is open.** For a known service that is asking the model or searching, not managing keys or billing. A service can be switched on for 15 minutes, an hour, a day, a week, a month or until a date up to a year ahead, and switches off by itself.
 - **You see what agents did.** The window lists every request, which agent sent it, who refused one and what to do about it. A service can be closed to one agent and open to the others.
 
 It works with Anthropic, OpenAI, Gemini, DeepSeek, Kimi, Mistral, OpenRouter, models on this Mac (Ollama, LM Studio), search services (Tavily, Firecrawl, Brave, Exa), GitHub, and any other service with a key in a header. Claude Code, Codex and opencode need only its address; see [Start an agent](#start-an-agent).

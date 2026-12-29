@@ -154,7 +154,8 @@ enum Words {
         if whole(60) < 60 { return (String(localized: "\(whole(60)) min left"), true) }
         if left < 2 * 86400 { return (String(localized: "\(whole(3600)) h left"), true) }
         if left <= 14 * 86400 { return (String(localized: "\(whole(86400)) days left"), true) }
-        return (String(localized: "Until \(date(Date(timeIntervalSince1970: Double(end)), "MMM d"))"), false)
+        // A date ends at the midnight after it: the second before is still the day that was chosen.
+        return (String(localized: "Until \(date(Date(timeIntervalSince1970: Double(end - 1)), "MMM d"))"), false)
     }
     static func day(_ date: Date, now: Date) -> String {
         let calendar = Calendar.current, day = Words.date(date, "MMMM d")

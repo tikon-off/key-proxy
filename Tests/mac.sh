@@ -267,6 +267,11 @@ api.openai.com /v1/models sk-good-0001Ab12"
     local left=$(( $(cat $D/on/firecrawl) - $(date +%s) )); [ $left -gt 600 ] && [ $left -le 900 ] && ok "the time limit stayed: $left s" || no "time limit: $left s"
     has "for an hour" "$(asked on-60 cancel on firecrawl 60)" cancelled
     has "until switched off" "$(asked on-0 cancel on firecrawl 0)" cancelled
+    has "a date that has passed is refused before the password" "$("$APP" on firecrawl 2000-01-01)" "has passed"
+    has "switch on for a week" "$(asked on-week $PASSWORD on firecrawl 10080)" "done"
+    left=$(( $(cat $D/on/firecrawl) - $(date +%s) )); [ $left -gt 590000 ] && [ $left -le 608400 ] && ok "a week: $left s" || no "a week: $left s"
+    has "switch on until tomorrow" "$(asked on-date $PASSWORD on firecrawl "$(date -v+1d +%F)")" "done"
+    has "to the end of that day" "$(cat $D/on/firecrawl)" "$(date -v+2d -v0H -v0M -v0S +%s)"
     echo $(( $(date +%s) + 2 )) | sudo tee $D/on/forecast >/dev/null; sudo launchctl kill KILL system/local.key-proxy.helper; sleep 3
     has "it runs out with helper and window closed" "$(get /forecast/v1/x)" switched_off
     echo "== failures in the middle"

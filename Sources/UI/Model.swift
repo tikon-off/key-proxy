@@ -6,7 +6,7 @@ import Shared
 public final class Model {
     public struct Span: Equatable { public var start: Date, end: Int }
     public enum Page: Equatable { case keys, history, interception, programs, about }
-    public enum Sheet: Equatable { case add(Draft), replace(String), delete(String), note(title: String, text: String), addAgent(String), programReady(String), renameAgent(String), deleteAgent(String) }
+    public enum Sheet: Equatable { case add(Draft), until(String, Day), replace(String), delete(String), note(title: String, text: String), addAgent(String), programReady(String), renameAgent(String), deleteAgent(String) }
 
     public var services: [Service] = []
     public var agents: [Agent] = []
@@ -97,6 +97,7 @@ public final class Model {
     private func stands(_ sheet: Sheet) -> Bool {
         switch sheet {
         case let .replace(id), let .delete(id): service(id) != nil
+        case let .until(id, _): service(id)?.isReady == true
         case let .programReady(word), let .renameAgent(word), let .deleteAgent(word): agents.contains { $0.word == word }
         case .add, .addAgent, .note: true
         }
@@ -263,6 +264,18 @@ public final class Model {
         await checkHealth()
     }
 
+    /// The term the key that is on was set for, when it can still be told.
+    func term(of id: String) -> Term? {
+        guard isSet(id), let span = spans[id] else { return nil }
+        return Term.set(at: span.start, end: span.end, calendar: .ofThisMac())
+    }
+    /// The day the calendar opens on: the one chosen before, or a week ahead.
+    func firstChoice(_ term: Term?) -> Day {
+        let calendar = Calendar.ofThisMac()
+        if case let .until(day) = term, Term.days(from: now, in: calendar).contains(day) { return day }
+        return Day(calendar.date(byAdding: .day, value: 7, to: now)!, in: calendar)
+    }
+
     public func switchOff(_ id: String) async {
         guard let helper else { return }
         error = await helper.switchOff(id) ? nil : String(localized: "Could not switch it off. Try again.")
@@ -285,6 +298,7 @@ public struct Draft: Equatable {
     public var name = "", key = "", header = "", paths = ""
     public private(set) var address = ""
     public var term = Term.untilOff
+    public var picking = false      // the calendar of "Until a date…" is open
 
     /// With everything we know about the choice filled in.
     public init(kind: Kind = .model, choice: String? = nil, key: String = "") {

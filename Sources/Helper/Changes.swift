@@ -100,9 +100,10 @@ final class Changes {
         defer { lock.unlock() }
         do {
             let services = try store.services()
-            let change = try checked(asked, services)
-            switch ask(question(for: change, among: services), authorization: authorization) {
-            case .yes: return Answer(checked: try make(change, services))
+            let calendar = Calendar.ofThisMac()    // one for the check, the question and the file, or they could differ
+            let change = try checked(asked, services, calendar: calendar)
+            switch ask(question(for: change, among: services, calendar: calendar), authorization: authorization) {
+            case .yes: return Answer(checked: try make(change, services, calendar: calendar))
             case .cancelled: return Answer(cancelled: true)
             case .no: return Answer(error: "The password was not accepted. Nothing changed.")
             }
@@ -111,16 +112,20 @@ final class Changes {
         }
     }
 
-    func checked(_ change: Change, _ services: [Service]) throws -> Change {
+    func checked(_ change: Change, _ services: [Service], now: Date = Date(), calendar: Calendar = .ofThisMac()) throws -> Change {
         func need(_ id: String) throws -> Service {
             guard let service = services.first(where: { $0.id == id }) else { throw Failure("There is no such service.") }
             return service
+        }
+        func check(_ term: Term) throws {
+            if let problem = term.problem(now: now, calendar: calendar) { throw Failure(problem) }
         }
         func check(_ key: String, _ service: Service) throws {
             if let problem = Rules.problem(withKey: key, for: service) { throw Failure(problem) }
         }
         switch change {
         case let .add(given, key, term):
+            try check(term)
             var service = given    // the owner may have changed what our list says, so all of it is checked like an own one
             if let vendor = given.vendor {
                 guard let ours = known(vendor) else { throw Failure("Malformed request.") }
@@ -139,8 +144,9 @@ final class Changes {
             if key.isEmpty && service.isLocal && service.last4 != nil { break }
             try check(key, service)
         case let .delete(id): _ = try need(id)
-        case let .switchOn(id, _):
+        case let .switchOn(id, term):
             if try !need(id).isReady { throw Failure("The service has no key.") }
+            try check(term)
         case let .intercept(id):
             let service = try need(id)
             if let problem = Rules.problem(catching: service, among: services) { throw Failure(problem) }
@@ -152,10 +158,10 @@ final class Changes {
     }
 
     /// Returns whether the service itself accepted the new key.
-    private func make(_ change: Change, _ services: [Service]) throws -> Bool {
+    private func make(_ change: Change, _ services: [Service], calendar: Calendar) throws -> Bool {
         switch change {
         case let .switchOn(id, term):
-            try store.setEnd(term.end(from: Date()), for: id)
+            try store.setEnd(term.end(from: Date(), calendar: calendar), for: id)
             return false
 
         case let .intercept(id):
@@ -167,7 +173,7 @@ final class Changes {
             service.last4 = key.isEmpty ? nil : Rules.last4(of: key); service.added = Date()
             do {
                 if !key.isEmpty { try store.setKey(key, for: service.id) }
-                try store.setEnd(term.end(from: Date()), for: service.id)
+                try store.setEnd(term.end(from: Date(), calendar: calendar), for: service.id)
                 try store.save(services + [service])    // listed before Caddy uses it, so whatever stops the helper, the window shows it
                 try caddy.apply(services + [service])
             } catch {

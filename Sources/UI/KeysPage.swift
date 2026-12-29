@@ -84,28 +84,44 @@ struct LastRequest: View {
     }
 }
 
-/// The list of terms, as macOS draws a menu, under `frame` of our window.
-@MainActor private func pickTerm(under frame: CGRect) -> Term? {
+/// The list of terms, as macOS draws a menu, under `frame` of our window. `date`: "Until a date…" was chosen.
+@MainActor private func pickTerm(under frame: CGRect, now: Term?) -> (term: Term?, date: Bool) {
     @MainActor final class Picked: NSObject {
-        var term: Term?
-        @objc func pick(_ item: NSMenuItem) { term = Term(rawValue: item.tag) }
+        var tag: Int?
+        @objc func pick(_ item: NSMenuItem) { tag = item.tag }
     }
     let picked = Picked(), menu = NSMenu()
-    for term in Term.allCases {
-        let item = menu.addItem(withTitle: term.title, action: #selector(Picked.pick(_:)), keyEquivalent: "")
-        item.target = picked; item.tag = term.rawValue
+    menu.autoenablesItems = false
+    func add(_ title: String, _ tag: Int, ticked: Bool) {
+        let item = menu.addItem(withTitle: title, action: #selector(Picked.pick(_:)), keyEquivalent: "")
+        item.target = picked; item.tag = tag; item.state = ticked ? .on : .off
     }
+    let dated = if case .until = now { true } else { false }
+    for (tag, term) in Term.listed.enumerated() {
+        if term == .untilOff { add(String(localized: "Until a date…"), -1, ticked: dated) }
+        add(term.title, tag, ticked: term == now)
+    }
+    menu.addItem(.separator())
+    menu.addItem(withTitle: String(localized: "Needs your password"), action: nil, keyEquivalent: "").isEnabled = false
     let view = NSApp.keyWindow?.contentView
     menu.popUp(positioning: nil, at: view == nil ? NSEvent.mouseLocation : NSPoint(x: frame.minX, y: frame.maxY + 4), in: view)
-    return picked.term
+    guard let tag = picked.tag else { return (nil, false) }
+    return tag < 0 ? (nil, true) : (Term.listed[tag], false)
 }
 
 /// Asks for how long, after the click or key press is over: the menu holds everything until it is closed.
 @MainActor private func switchOn(_ model: Model, _ id: String, under frame: CGRect) {
     DispatchQueue.main.async {
-        guard let term = pickTerm(under: frame) else { return }
-        Task { await model.make(.switchOn(id: id, term)) }
+        let now = model.term(of: id), picked = pickTerm(under: frame, now: now)
+        if picked.date { model.show(.until(id, model.firstChoice(now))) }
+        else if let term = picked.term { Task { await model.make(.switchOn(id: id, term)) } }
     }
+}
+
+/// Where the list of terms of each row stands, for the calendar to open under it.
+struct TermPlaces: PreferenceKey {
+    static var defaultValue: [String: Anchor<CGRect>] { [:] }
+    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
 }
 
 /// How long one key stays on, and whether it is on at all. Switching off is done at once; switching on asks
@@ -132,6 +148,7 @@ private struct TermControls: View {
                         .accessibilityIdentifier("term-\(id)")
                 }
             }.frame(width: 160, alignment: .leading)
+                .anchorPreference(key: TermPlaces.self, value: .bounds) { [id: $0] }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
             Switch(label: String(localized: "Agents can use \(service.title)"), on: on, id: "access-\(id)") { new in
                 if new { choose() } else { Task { await model.switchOff(id) } }

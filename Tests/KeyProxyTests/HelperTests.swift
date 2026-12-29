@@ -163,6 +163,15 @@ func caddyKeepsTheRules() async throws {
         #expect(try await get(path).1.contains("path_not_allowed"), "\(path)")
     }
     #expect(try await get("/own/x", ["Origin": "https://web.example"]).1.contains("caller_not_allowed"))
+    // A date as the helper writes it: Caddy compares the same number, to the end of the day and no further.
+    let calendar = Calendar.ofThisMac(), today = Day(Date(), in: calendar)
+    let yesterday = Day(calendar.date(byAdding: .day, value: -1, to: Date())!, in: calendar)
+    for term in [Term.until(today), .week, .month] {
+        try store.setEnd(term.end(from: Date(), calendar: calendar), for: "own")
+        #expect(try await get("/own/x").0 == 502, "\(term)")
+    }
+    try store.setEnd(Term.until(yesterday).end(from: Date(), calendar: calendar), for: "own")
+    #expect(try await get("/own/x").1.contains("switched_off"))
     unlink(store.onFile("own"))
     #expect(try await get("/own/x").1.contains("switched_off"))          // no file: off
     let log = try String(contentsOfFile: "\(dir)/\(Place.log)", encoding: .utf8)

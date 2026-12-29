@@ -88,6 +88,8 @@ func at(_ h: Int, _ m: Int) -> Date { zone.date(bySettingHour: h, minute: m, sec
 }
 
 draw("Keys")
+draw("KeysDate") { $0.sheet = .until("tavily", Day(2027, 1, 15)) }
+draw("KeysDate-last-row") { $0.sheet = .until("opencode-go", Day(2026, 12, 31)) }
 draw("KeyOpen") { $0.expandedKey = "firecrawl" }
 draw("KeyOpen-refused") { $0.expandedKey = "brave" }
 draw("KeyOpen-two-addresses-caught") { m in
@@ -129,6 +131,8 @@ add("2g-add-kimi-code", .model, "kimi-code-china", key: dots)
 add("2h-add-opencode-go", .model, "opencode-go", key: dots)
 add("2i-add-other-model", .model, "")
 add("2j-add-other-model-filled", .model, "", key: dots) { $0.name = "Groq"; $0.address(typed: "https://api.groq.com/openai/v1") }
+add("2k-add-until-date", .model, "openai", key: dots) { $0.term = .until(Day(2027, 1, 15)) }
+add("2l-add-calendar", .model, "openai", key: dots) { $0.picking = true }
 add("3a-add-ollama", .local, "ollama")
 add("3b-add-lm-studio", .local, "lm-studio")
 add("3c-add-other-local", .local, "") { $0.name = "My model"; $0.address(typed: "127.0.0.1:8080") }

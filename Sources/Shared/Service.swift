@@ -170,24 +170,6 @@ public enum Place {
     public static let nameServicePort: UInt16 = 5354
 }
 
-/// "Until switched off" is a date nobody reaches; 0 is off.
-public let forever = 99_999_999_999
-
-public enum Term: Int, Codable, CaseIterable, Sendable {
-    case quarter = 15, hour = 60, untilOff = 0
-
-    public var title: String {
-        switch self {
-        case .quarter: "15 minutes"
-        case .hour: "1 hour"
-        case .untilOff: "Until I switch it off"
-        }
-    }
-    public func end(from now: Date) -> Int {
-        self == .untilOff ? forever : Int(now.timeIntervalSince1970) + rawValue * 60
-    }
-}
-
 /// What the owner is asked to approve.
 public enum Change: Codable, Sendable {
     case add(Service, key: String, Term)

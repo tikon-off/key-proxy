@@ -22,8 +22,10 @@ public struct MainView: View {
         }
         .background(Color.paper)
         .disabled(model.sheet != nil).environment(\.isCovered, model.sheet != nil).accessibilityHidden(model.sheet != nil)    // or Tab would leave the form
-        .overlay {
-            if let sheet = model.sheet {
+        .overlayPreferenceValue(TermPlaces.self) { places in
+            if case let .until(id, day) = model.sheet {
+                DateUnderRow(model: model, id: id, day: day, place: places[id])
+            } else if let sheet = model.sheet {
                 Color.black.opacity(0.25)
                 SheetView(model: model, sheet: sheet)
                     .background { RoundedRectangle(cornerRadius: 20).fill(Color.sheetPaper).shadow(color: .black.opacity(0.3), radius: 30, y: 12) }

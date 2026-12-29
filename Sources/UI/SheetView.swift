@@ -5,6 +5,7 @@ struct SheetView: View {
     let model: Model, sheet: Model.Sheet
     var body: some View {
         switch sheet {
+        case .until: EmptyView()    // not in the middle of the window: see DateUnderRow
         case let .add(draft): AddSheet(model: model, draft: draft)
         case let .replace(id): if let s = model.services.first(where: { $0.id == id }) { ReplaceSheet(model: model, service: s) }
         case let .delete(id): if let s = model.services.first(where: { $0.id == id }) { DeleteSheet(model: model, service: s) }
@@ -114,6 +115,17 @@ struct AddSheet: View {
                 if let there { model.openKey(there.id); model.show(nil) } else { await save() }
             }.padding(.top, -8)
         }.padding(24).frame(width: 455).onAppear { focus = .kind }
+            .disabled(draft.picking).environment(\.isCovered, draft.picking).accessibilityHidden(draft.picking)
+            .overlay {
+                if draft.picking {
+                    DateCard(model: model, day: model.firstChoice(draft.term), asks: false) { close() } set: { draft.term = .until($0); close() }
+                }
+            }
+    }
+
+    private func close() {
+        draft.picking = false
+        Task { focus = .term }
     }
 
     private var keyPrompt: String? {
@@ -193,10 +205,25 @@ struct AddSheet: View {
                 return .handled
             }
     }
+    /// With the keyboard: up and down, then Space on a date opens its calendar.
     private var term: some View {
-        Menu { ForEach(Term.allCases, id: \.self) { t in Button(t.title) { draft.term = t } } } label: { menuLabel(none ? "" : draft.term.title) }
+        let dated = if case .until = draft.term { true } else { false }
+        let date = dated ? draft.term : .until(model.firstChoice(nil))
+        let all = Term.listed.dropLast() + [date, .untilOff]
+        return Menu {
+            ForEach(Array(Term.listed.enumerated()), id: \.offset) { _, t in
+                if t == .untilOff { Button("Until a date…") { draft.picking = true } }
+                Button(t.title) { draft.term = t }
+            }
+        } label: { menuLabel(none ? "" : draft.term.title) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).focusable(false).field().ring(focus == .term && model.byKeyboard, 8)
-            .stops($focus, .term, .upArrow, .downArrow) { step in next(Term.allCases, draft.term, step).map { draft.term = $0 } }
+            .stops($focus, .term, .upArrow, .downArrow) { step in next(Array(all), draft.term, step).map { draft.term = $0 } }
+            .onKeyPress(.space) {
+                guard dated else { return .ignored }
+                draft.picking = true
+                return .handled
+            }
+            .accessibilityIdentifier("switch-on")
     }
     private func next<T: Equatable>(_ all: [T], _ now: T?, _ step: Int) -> T? {
         let place = (now.flatMap(all.firstIndex(of:)) ?? -1) + step
