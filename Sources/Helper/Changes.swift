@@ -51,15 +51,23 @@ final class Changes {
     func changed(_ agents: [Agent], _ asked: AgentChange, _ services: [Service]) throws -> ([Agent], String?) {
         var agents = agents
         func index(of word: String) throws -> Int {
-            guard let index = agents.firstIndex(where: { $0.word == word }) else { throw Failure("There is no such agent.") }
+            guard let index = agents.firstIndex(where: { $0.word == word }) else { throw Failure("There is no such program.") }
             return index
         }
         switch asked {
-        case let .add(program):
+        case let .add(program, given, closed):
             if let problem = Rules.problem(withProgram: program) { throw Failure(problem) }
-            if agents.count >= 200 { throw Failure("There are 200 agents already: delete one first.") }
-            let word = Rules.newWord(among: agents)
-            agents.append(Agent(word: word, program: program))
+            if agents.count >= 200 { throw Failure("There are 200 programs already: delete one first.") }
+            let word = given ?? Rules.newWord(among: agents)
+            if let problem = Rules.problem(withWord: word, among: agents) { throw Failure(problem) }
+            var shut: [String] = []
+            let closed = closed ?? [], ids = Set(services.map(\.id))
+            if closed.count > services.count { throw Failure("Malformed request.") }    // the lock is held: no long lists
+            for id in closed {
+                guard ids.contains(id) else { throw Failure("There is no such service.") }
+                if !shut.contains(id) { shut.append(id) }
+            }
+            agents.append(Agent(word: word, program: program, closed: shut))
             return (agents, word)
         case let .rename(word, new):
             let index = try index(of: word)
@@ -92,9 +100,10 @@ final class Changes {
         defer { lock.unlock() }
         do {
             let services = try store.services()
-            let change = try checked(asked, services)
-            switch ask(question(for: change, among: services), authorization: authorization) {
-            case .yes: return Answer(checked: try make(change, services))
+            let calendar = Calendar.ofThisMac()    // one for the check, the question and the file, or they could differ
+            let change = try checked(asked, services, calendar: calendar)
+            switch ask(question(for: change, among: services, calendar: calendar), authorization: authorization) {
+            case .yes: return Answer(checked: try make(change, services, calendar: calendar))
             case .cancelled: return Answer(cancelled: true)
             case .no: return Answer(error: "The password was not accepted. Nothing changed.")
             }
@@ -103,16 +112,20 @@ final class Changes {
         }
     }
 
-    func checked(_ change: Change, _ services: [Service]) throws -> Change {
+    func checked(_ change: Change, _ services: [Service], now: Date = Date(), calendar: Calendar = .ofThisMac()) throws -> Change {
         func need(_ id: String) throws -> Service {
             guard let service = services.first(where: { $0.id == id }) else { throw Failure("There is no such service.") }
             return service
+        }
+        func check(_ term: Term) throws {
+            if let problem = term.problem(now: now, calendar: calendar) { throw Failure(problem) }
         }
         func check(_ key: String, _ service: Service) throws {
             if let problem = Rules.problem(withKey: key, for: service) { throw Failure(problem) }
         }
         switch change {
         case let .add(given, key, term):
+            try check(term)
             var service = given    // the owner may have changed what our list says, so all of it is checked like an own one
             if let vendor = given.vendor {
                 guard let ours = known(vendor) else { throw Failure("Malformed request.") }
@@ -131,8 +144,9 @@ final class Changes {
             if key.isEmpty && service.isLocal && service.last4 != nil { break }
             try check(key, service)
         case let .delete(id): _ = try need(id)
-        case let .switchOn(id, _):
+        case let .switchOn(id, term):
             if try !need(id).isReady { throw Failure("The service has no key.") }
+            try check(term)
         case let .intercept(id):
             let service = try need(id)
             if let problem = Rules.problem(catching: service, among: services) { throw Failure(problem) }
@@ -144,10 +158,16 @@ final class Changes {
     }
 
     /// Returns whether the service itself accepted the new key.
-    private func make(_ change: Change, _ services: [Service]) throws -> Bool {
+    func make(_ change: Change, _ services: [Service], calendar: Calendar) throws -> Bool {
+        // The password window may have stood open past midnight: a day that has ended is not switched on.
+        func end(_ term: Term) throws -> Int {
+            let now = Date(), end = term.end(from: now, calendar: calendar)
+            if end <= Int(now.timeIntervalSince1970) { throw Failure("That day has already ended. Choose the term again.") }
+            return end
+        }
         switch change {
         case let .switchOn(id, term):
-            try store.setEnd(term.end(from: Date()), for: id)
+            try store.setEnd(end(term), for: id)
             return false
 
         case let .intercept(id):
@@ -155,11 +175,12 @@ final class Changes {
             return false
 
         case .add(var service, let key, let term):
+            _ = try end(term)    // before the key goes anywhere
             let checked = try accept(key, for: service, among: services)
             service.last4 = key.isEmpty ? nil : Rules.last4(of: key); service.added = Date()
             do {
                 if !key.isEmpty { try store.setKey(key, for: service.id) }
-                try store.setEnd(term.end(from: Date()), for: service.id)
+                try store.setEnd(end(term), for: service.id)    // again: the check of the key takes a while
                 try store.save(services + [service])    // listed before Caddy uses it, so whatever stops the helper, the window shows it
                 try caddy.apply(services + [service])
             } catch {

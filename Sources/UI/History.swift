@@ -23,15 +23,17 @@ public struct Event: Identifiable, Equatable, Sendable {
 
     public var isRefusal: Bool { refused != nil || status >= 400 }
 
-    init?(line: Substring) {
+    init?(line: Substring) { self.init(json: Data(line.utf8)) }
+
+    init?(json: Data) {
         struct Present: Decodable { init(from decoder: Decoder) {} }    // the field is there, whatever it holds
         struct Line: Decodable {
             var ts: String, status: Int?, duration: Double?, service: String?, method: String?, path: String?, refused: String?
             var agent: String?
             var intercepted: Present?, own_sign_in: Present?
         }
-        guard let line = try? JSONDecoder().decode(Line.self, from: Data(line.utf8)), let status = line.status,
-              let path = line.path, let time = Self.time.date(from: line.ts), line.service != nil || line.refused != nil
+        guard let line = try? JSONDecoder().decode(Line.self, from: json), let status = line.status,
+              let path = line.path, let time = Self.time(line.ts), line.service != nil || line.refused != nil
         else { return nil }
         self.init(time: time, service: line.service, method: line.method ?? "", path: path, status: status,
                   seconds: line.duration ?? 0, refused: line.refused, caught: line.intercepted != nil)
@@ -39,19 +41,45 @@ public struct Event: Identifiable, Equatable, Sendable {
         agent = line.agent
     }
 
-    /// The line under the service's name in the history; nil when there is nothing to say.
-    public var mark: String? {
-        let how = caught ? (ownSignIn ? "caught, own sign-in" : "caught") : nil
-        let all = [agent, how].compactMap { $0 }
-        return all.isEmpty ? nil : all.joined(separator: ", ")
+    /// When any line of the log was written, a request or not.
+    static func time(of json: Data) -> Date? {
+        struct Line: Decodable { var ts: String }
+        return (try? JSONDecoder().decode(Line.self, from: json)).flatMap { time($0.ts) }
     }
 
-    private static let time: DateFormatter = {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
-        return format
-    }()
+    /// The line under the program's name in the history; nil when there is nothing to say.
+    public var mark: String? { caught ? (ownSignIn ? "caught, own sign-in" : "caught") : nil }
+
+    /// "2026-12-26T14:20:05.123+0100", as Caddy writes it. By hand: a DateFormatter took most of the time of
+    /// reading a full log, and one core after another, as it locks.
+    static func time(_ text: String) -> Date? {
+        var text = text
+        return text.withUTF8 { b -> Date? in
+            guard b.count >= 24, b[4] == 45, b[7] == 45, b[10] == 84, b[13] == 58, b[16] == 58, b[19] == 46 else { return nil }
+            func number(_ from: Int, _ length: Int) -> Int? {
+                var value = 0
+                for index in from ..< from + length {
+                    guard b[index] >= 48, b[index] <= 57 else { return nil }
+                    value = value * 10 + Int(b[index] - 48)
+                }
+                return value
+            }
+            let zulu = b[23] == 90, west = b[23] == 45    // "Z", "-"
+            guard let year = number(0, 4), let month = number(5, 2), let day = number(8, 2), let hour = number(11, 2),
+                  let minute = number(14, 2), let second = number(17, 2), let milli = number(20, 3),
+                  zulu || (b.count >= 28 && (west || b[23] == 43)) else { return nil }
+            var away = 0
+            if !zulu {
+                guard let hours = number(24, 2), let minutes = number(b[26] == 58 ? 27 : 26, 2) else { return nil }
+                away = (west ? -60 : 60) * (hours * 60 + minutes)
+            }
+            // Days since 1970 of a date of the Gregorian calendar, the year counted from March.
+            let y = month > 2 ? year : year - 1, era = y / 400, inEra = y - era * 400
+            let inYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
+            let days = era * 146_097 + inEra * 365 + inEra / 4 - inEra / 100 + inYear - 719_468
+            return Date(timeIntervalSince1970: Double(days * 86400 + hour * 3600 + minute * 60 + second - away) + Double(milli) / 1000)
+        }
+    }
 
     /// What the agent did, as far as the address and the kind of the service tell.
     public func action(_ kind: Kind) -> String {
@@ -87,7 +115,7 @@ public struct Refusal: Equatable {
             who = String(localized: "Refused by Key Proxy")
             switch refused {
             case "switched_off": (why, whatToDo, offersToOpen) = (String(localized: "\(title) is switched off."), String(localized: "Switch it on if the agent needs it."), true)
-            case "closed_for_agent": (why, whatToDo) = (String(localized: "\(title) is closed for \(event.agent ?? "this agent")."), String(localized: "Open it on the Agents page if the agent needs it."))
+            case "closed_for_agent": (why, whatToDo) = (String(localized: "\(title) is closed for \(event.agent ?? "this agent")."), String(localized: "Open it on the Programs page if the agent needs it."))
             case "no_key": (why, whatToDo) = (String(localized: "This service has no key."), String(localized: "Add a key if the agent needs it."))
             case "path_not_allowed": (why, whatToDo) = (String(localized: "This path of the service is not open."), String(localized: "The agent needs another path."))
             case "caller_not_allowed": (why, whatToDo) = (String(localized: "A web page asked, not an agent."), String(localized: "Nothing to do."))
@@ -116,20 +144,4 @@ public struct Refusal: Equatable {
         default: (why, whatToDo) = (String(localized: "The service did not accept the request (code \(event.status))."), String(localized: "The agent needs another request."))
         }
     }
-}
-
-/// The newest events first, from the end of the log and of the part put away before it.
-func readHistory(dir: String) -> [Event] {
-    let folder = "\(dir)/log"
-    let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".log") }
-    let older = names.filter { $0 != "key-proxy.log" }.max()
-    var events: [Event] = []
-    for name in [older, "key-proxy.log"].compactMap({ $0 }) {
-        guard let file = FileHandle(forReadingAtPath: "\(folder)/\(name)") else { continue }
-        let size = (try? file.seekToEnd()) ?? 0
-        try? file.seek(toOffset: size > 1_000_000 ? size - 1_000_000 : 0)
-        let text = String(decoding: (try? file.readToEnd()) ?? Data(), as: UTF8.self)
-        events += text.split(separator: "\n").compactMap(Event.init(line:))
-    }
-    return events.suffix(500).enumerated().map { var event = $1; event.id = $0; return event }.reversed()
 }

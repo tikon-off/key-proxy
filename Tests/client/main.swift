@@ -9,7 +9,11 @@ func service(_ id: String) -> Service {
     if var ours = known(id) { ours.vendor = id; return ours }
     return Service(id: Rules.address(from: id), title: id, host: a[5], header: "Authorization: Bearer")
 }
-func term(_ text: String) -> Term { Term(rawValue: Int(text)!)! }
+// minutes as in Term's codes (0: until switched off), or a date: 2027-01-15
+func term(_ text: String) -> Term {
+    let day = text.split(separator: "-").compactMap { Int($0) }
+    return day.count == 3 ? .until(Day(day[0], day[1], day[2])) : try! JSONDecoder().decode(Term.self, from: Data(text.utf8))
+}
 func agent(_ change: AgentChange) async {
     let answer = await client.agent(change)
     print(answer.error.map { "error: \($0)" } ?? "done \(answer.word ?? "")")
@@ -29,7 +33,8 @@ case "replace": change = .replace(id: a[2], key: a[3])
 case "delete": change = .delete(id: a[2])
 case "on": change = .switchOn(id: a[2], term(a[3]))
 case "intercept": change = .intercept(id: a[2])
-case "agent-add": await agent(.add(program: a[2]))
+// agent-add <program> [word [closed service]...]
+case "agent-add": await agent(.add(program: a[2], word: a.count > 3 ? a[3] : nil, closed: Array(a.dropFirst(4))))
 case "agent-rename": await agent(.rename(a[2], to: a[3]))
 case "agent-delete": await agent(.delete(a[2]))
 case "agent-close": await agent(.allow(a[2], service: a[3], false))

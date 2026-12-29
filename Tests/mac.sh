@@ -190,7 +190,7 @@ part_stranger() {
     has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "helper did not answer"
     has "nor may it switch off" "$(/tmp/client off openai)" refused
     has "OpenAI is still on" "$(get /openai/v1/models)" 200
-    press off; sleep 1
+    press access-openai; sleep 1
     screencapture -x out/shots/window-off.png
     has "the helper does it for the window" "$(get /openai/v1/models)" switched_off
     has "and is the same process" "[$(pgrep -f "^$D/helper\$")]" "[${helper:-none}]"
@@ -267,6 +267,12 @@ api.openai.com /v1/models sk-good-0001Ab12"
     local left=$(( $(cat $D/on/firecrawl) - $(date +%s) )); [ $left -gt 600 ] && [ $left -le 900 ] && ok "the time limit stayed: $left s" || no "time limit: $left s"
     has "for an hour" "$(asked on-60 cancel on firecrawl 60)" cancelled
     has "until switched off" "$(asked on-0 cancel on firecrawl 0)" cancelled
+    has "a date that has passed is refused before the password" "$("$APP" on firecrawl 2000-01-01)" "has passed"
+    has "switch on for a week" "$(asked on-week $PASSWORD on firecrawl 10080)" "done"
+    left=$(( $(cat $D/on/firecrawl) - $(date +%s) )); [ $left -gt 590000 ] && [ $left -le 608400 ] && ok "a week: $left s" || no "a week: $left s"
+    local tomorrow; tomorrow=$(date -v+1d +%F)    # taken once: midnight may pass during the test
+    has "switch on until tomorrow" "$(asked on-date $PASSWORD on firecrawl $tomorrow)" "done"
+    has "to the end of that day" "$(cat $D/on/firecrawl)" "$(date -j -v+1d -f '%F %T' "$tomorrow 00:00:00" +%s)"
     echo $(( $(date +%s) + 2 )) | sudo tee $D/on/forecast >/dev/null; sudo launchctl kill KILL system/local.key-proxy.helper; sleep 3
     has "it runs out with helper and window closed" "$(get /forecast/v1/x)" switched_off
     echo "== failures in the middle"
@@ -322,9 +328,14 @@ part_agents() {
     has "it goes through" "$(as $b /openai/v1/models)" 200
     echo "== what the helper refuses"
     has "a word that would change the configuration" "$("$APP" agent-rename $a 'x) respond')" "error: Word"
-    has "another agent's word" "$("$APP" agent-rename $a $b)" "Another agent has this word"
+    has "another agent's word" "$("$APP" agent-rename $a $b)" "Another program has this word"
     has "a service that is not there" "$("$APP" agent-close $a nobody)" "no such service"
     cp .build/debug/TestClient /tmp/client; codesign -f -s - -o runtime /tmp/client 2>/dev/null
+    has "a new one with a word of its own" "$("$APP" agent-add Codex my-codex openai)" "done my-codex"
+    has "what it was added without is closed" "$(as my-codex /openai/v1/models)" closed_for_agent
+    has "a taken word is refused" "$("$APP" agent-add Codex my-codex)" "Another program has this word"
+    has "nor one for a service that is not there" "$("$APP" agent-add Codex other nobody)" "no such service"
+    has "it goes again" "$("$APP" agent-delete my-codex)" done
     has "another program is refused" "$(/tmp/client agent-add x)" "helper did not answer"
     echo "== rename, delete of a service, update"
     has "close before renaming" "$("$APP" agent-close $a openai)" done
@@ -348,7 +359,7 @@ part_window() {    # the places are those of the pictures the Render tool draws,
     local ui='tell application "System Events" to tell process "Key Proxy"' icon
     icon=$(osascript -e "$ui to get position of menu bar item 1 of menu bar 2" | tr -d ' ')
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2; screencapture -x out/shots/window-empty.png
-    has "a click on the icon opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 608"
+    has "a click on the icon opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 680"
     has "in front of the others" "$(front)" "Key Proxy"    # System Events passes over a program without a menu
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 1.5; has "a second click closes it" "$(windows)" "=0"
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 1.5; open -a Terminal; sleep 1.5
@@ -400,7 +411,7 @@ part_window() {    # the places are those of the pictures the Render tool draws,
     install_package | tail -1
     has "a second installation keeps the key" "$(get /openai/v1/models)" 200
     osascript -e "$ui to click button 1 of window 1" >/dev/null 2>&1; sleep 3; /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2
-    has "and the icon still opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 608"
+    has "and the icon still opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 680"
     part_stranger
 }
 
@@ -546,7 +557,7 @@ part_trust() {
     icon=$(osascript -e "$ui to get position of menu bar item 1 of menu bar 2" | tr -d ' ')
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2
     fails "not trusted before" security verify-cert -q -c $cert -p ssl -s api.tavily.com
-    press caught; sleep 2; screencapture -x out/shots/trust-page.png
+    press tab-interception; sleep 2; screencapture -x out/shots/trust-page.png
     has "the page offers trust" "$(pressable)" "|trust-api.tavily.com|"
     press trust-api.tavily.com
     for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/trust-dialog.png
@@ -556,6 +567,7 @@ part_trust() {
     has "macOS trusts it for that name" "$(security verify-cert -c $cert -p ssl -s api.tavily.com 2>&1)" "successful"
     fails "and for no other" security verify-cert -q -c $cert -p ssl -s api.example.com
     hasnt "the page no longer offers it" "$(pressable)" "|trust-api.tavily.com|"
+    has "the window is in front again after macOS asked" "$(front)" "Key Proxy"
     has "a program that uses macOS's checks reaches it with nothing set" "$(swift -e 'import Foundation
 let s = DispatchSemaphore(value: 0)
 URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) { _, r, e in print((r as? HTTPURLResponse)?.statusCode ?? -1, e.map { "\($0)" } ?? ""); s.signal() }.resume(); s.wait()' 2>&1)" "401"
@@ -566,6 +578,17 @@ URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) {
     for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 4; screencapture -x out/shots/untrust-done.png
     hasnt "the trust is gone" "$(security dump-trust-settings -d 2>&1)" "Key Proxy api.tavily.com"
     fails "the name is given back" test -e /etc/resolver/api.tavily.com
+    has "the window is in front again after taking trust back" "$(front)" "Key Proxy"
+    press catch-tavily    # on again, from the window: the password, then macOS's trust right after
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1
+    /tmp/keys password "$PASSWORD"
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/catch-then-trust.png
+    has "catching from the window asks trust right away" "$(front)" SecurityAgent
+    echo "HAND text:admin key:return"
+    for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 3; screencapture -x out/shots/catch-trusted.png
+    has "and macOS trusts it then" "$(security verify-cert -c $cert -p ssl -s api.tavily.com 2>&1)" "successful"
+    has "the window is in front after both" "$(front)" "Key Proxy"
     remove
 }
 
@@ -598,6 +621,7 @@ part_subscription() {
     remove
 }
 
+declare -ft part_trust part_subscription    # defined after the first list: traced step by step too
 for part in ${PARTS:-update move changes agents window intercept trust subscription}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;

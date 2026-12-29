@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The one window: 890 by 608, its buttons lying on the sidebar.
+/// The one window: 890 by 680, its buttons in line with the tabs.
 @MainActor public func makeWindow(_ model: Model) -> NSWindow {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 890, height: 608),
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 890, height: 680),
                           styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: true)
     window.title = "Key Proxy"
     window.titleVisibility = .hidden
@@ -15,7 +15,8 @@ import SwiftUI
     let view = NSHostingView(rootView: MainView(model: model))
     view.sizingOptions = []
     window.contentView = view
-    window.setContentSize(NSSize(width: 890, height: 608))
+    model.window = window
+    window.setContentSize(NSSize(width: 890, height: 680))
     return window
 }
 

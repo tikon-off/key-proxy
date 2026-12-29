@@ -5,10 +5,12 @@ struct SheetView: View {
     let model: Model, sheet: Model.Sheet
     var body: some View {
         switch sheet {
+        case .until: EmptyView()    // not in the middle of the window: see DateUnderRow
         case let .add(draft): AddSheet(model: model, draft: draft)
         case let .replace(id): if let s = model.services.first(where: { $0.id == id }) { ReplaceSheet(model: model, service: s) }
         case let .delete(id): if let s = model.services.first(where: { $0.id == id }) { DeleteSheet(model: model, service: s) }
-        case .addAgent: AddAgentSheet(model: model)
+        case let .addAgent(word): AddAgentSheet(model: model, word: word)
+        case let .programReady(word): if let agent = model.agents.first(where: { $0.word == word }) { ReadySheet(model: model, agent: agent) }
         case let .renameAgent(word): RenameAgentSheet(model: model, word: word)
         case let .deleteAgent(word): DeleteAgentSheet(model: model, word: word)
         case let .note(title, text):
@@ -110,9 +112,20 @@ struct AddSheet: View {
             hint.frame(height: 32, alignment: .topLeading)
             Bottom(model: model, title: there.map { "Open \($0.title)" } ?? "Save", kind: .main, ready: there != nil || isReady,
                    asks: there == nil, saysWhy: false, width: 152) {
-                if let there { model.page = .service(there.id); model.show(nil) } else { await save() }
+                if let there { model.openKey(there.id); model.show(nil) } else { await save() }
             }.padding(.top, -8)
         }.padding(24).frame(width: 455).onAppear { focus = .kind }
+            .disabled(draft.picking).environment(\.isCovered, draft.picking).accessibilityHidden(draft.picking)
+            .overlay {
+                if draft.picking {
+                    DateCard(model: model, day: model.firstChoice(draft.term), asks: false) { close() } set: { draft.term = .until($0); close() }
+                }
+            }
+    }
+
+    private func close() {
+        draft.picking = false
+        Task { focus = .term }
     }
 
     private var keyPrompt: String? {
@@ -150,7 +163,7 @@ struct AddSheet: View {
         }
         guard let answer = await model.make(.add(service, key: key, draft.term)) else { return }
         clipboard.wipe()
-        model.page = .service(service.id)
+        model.openKey(service.id)
         model.show(answer.checked ? nil : service.isLocal
             ? .note(title: String(localized: "Service added"), text: String(localized: "But \(service.title) does not answer now. Start the app and its server, and agents can reach the model."))
             : .note(title: String(localized: "Key saved, not checked"),
@@ -192,10 +205,25 @@ struct AddSheet: View {
                 return .handled
             }
     }
+    /// With the keyboard: up and down, then Space on a date opens its calendar.
     private var term: some View {
-        Menu { ForEach(Term.allCases, id: \.self) { t in Button(t.title) { draft.term = t } } } label: { menuLabel(none ? "" : draft.term.title) }
+        let dated = if case .until = draft.term { true } else { false }
+        let date = dated ? draft.term : .until(model.firstChoice(nil))
+        let all = Term.listed.dropLast() + [date, .untilOff]
+        return Menu {
+            ForEach(Array(Term.listed.enumerated()), id: \.offset) { _, t in
+                if t == .untilOff { Button("Until a date…") { draft.picking = true } }
+                Button(t.title) { draft.term = t }
+            }
+        } label: { menuLabel(none ? "" : draft.term.title) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).focusable(false).field().ring(focus == .term && model.byKeyboard, 8)
-            .stops($focus, .term, .upArrow, .downArrow) { step in next(Term.allCases, draft.term, step).map { draft.term = $0 } }
+            .stops($focus, .term, .upArrow, .downArrow) { step in next(Array(all), draft.term, step).map { draft.term = $0 } }
+            .onKeyPress(.space) {
+                guard dated else { return .ignored }
+                draft.picking = true
+                return .handled
+            }
+            .accessibilityIdentifier("switch-on")
     }
     private func next<T: Equatable>(_ all: [T], _ now: T?, _ step: Int) -> T? {
         let place = (now.flatMap(all.firstIndex(of:)) ?? -1) + step
@@ -274,7 +302,7 @@ private struct DeleteSheet: View {
             Group {
                 if service.isLocal {
                     Text("The model can no longer be reached through Key Proxy. The model's app itself stays as it is.")
-                    if service.last4 != nil { Text("The key is erased too. To remove only the key, click “Replace…” and leave the field empty.").foregroundStyle(Color.faint) }
+                    if service.last4 != nil { Text("The key is erased too. To remove only the key, click “Replace Key…” and leave the field empty.").foregroundStyle(Color.faint) }
                 } else {
                     Text("Agents lose access to the service at once. Key Proxy forgets the key. To give access back, paste it again or make a new one.")
                     Text("The key keeps working at the service. If it is no longer needed, delete it there too.").foregroundStyle(Color.faint)
@@ -291,36 +319,81 @@ private struct DeleteSheet: View {
     }
 }
 
+/// Everything about a new program on one sheet: which, its word, what it can use.
 private struct AddAgentSheet: View {
     let model: Model
     @State private var choice = programs[0]    // "" is another program, typed below
     @State private var other = ""
+    @State private var word: String
+    @State private var closed: Set<String> = []
     @FocusState private var typing: Bool
+    init(model: Model, word: String) { self.model = model; _word = State(initialValue: word) }
 
     var body: some View {
         let program = choice.isEmpty ? other.trimmingCharacters(in: .whitespaces) : choice
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Add Agent").text(17, .semibold)
-                Hint(String(localized: "Which program is it? Key Proxy gives it a word of its own, the name of a New Zealand bird."))
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { ForEach(programs.prefix(3), id: \.self) { button($0, $0) } }
-                HStack(spacing: 8) { ForEach(programs.dropFirst(3), id: \.self) { button($0, $0) }; button("", String(localized: "Other")) }
+        let services = model.services.filter(\.isReady)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Add Program").text(17, .bold).padding(.bottom, 14)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Which one").text(13, .semibold).padding(.bottom, 6)
+                HStack(spacing: 6) {
+                    // "Claude Code" needs more room than the others.
+                    ForEach(programs, id: \.self) { button($0, $0).frame(width: $0 == programs[0] ? 112 : $0 == "opencode" ? 85 : nil) }
+                    button("", String(localized: "Other"))
+                }
                 if choice.isEmpty {
-                    TextField("", text: $other, prompt: Text("Its name")).field().focused($typing).onAppear { typing = true }.accessibilityIdentifier("program")
+                    TextField("", text: $other, prompt: Text("Its name")).field().focused($typing).onAppear { typing = true }
+                        .accessibilityIdentifier("program").padding(.top, 8)
+                }
+                Text("Its word").text(13, .semibold).padding(.top, 16).padding(.bottom, 6)
+                HStack(spacing: 6) {
+                    TextField("", text: $word).field().accessibilityIdentifier("word")
+                    Button("Another") { word = Rules.newWord(among: model.agents + [Agent(word: word, program: "")]); model.error = nil }
+                        .buttonStyle(Pill()).accessibilityIdentifier("another")
+                }
+                Text("A New Zealand bird, or type your own. History shows this name.").text(13, .regular, .faint).padding(.top, 6).padding(.bottom, 16)
+                if !services.isEmpty {
+                    Text("Can use").text(13, .semibold)
+                    let list = CanUse(services: services, word: word, prefix: "can", enabled: true) { !closed.contains($0) } set: { id, open in
+                        if open { closed.remove(id) } else { closed.insert(id) }
+                    }
+                    // Many keys must not push the buttons out of the window.
+                    if services.count > 10 { ScrollView { list }.frame(height: 170) } else { list }
                 }
             }.disabled(model.busy)
-            Bottom(model: model, title: "Add", kind: .main, ready: !program.isEmpty, asks: false) {
-                if let problem = Rules.problem(withProgram: program) { model.error = problem; return }
-                if await model.edit(.add(program: program)) { model.show(nil) }
-            }
-        }.padding(24).frame(width: 415)
+            Bottom(model: model, title: "Add", kind: .main, ready: !program.isEmpty && !word.isEmpty, asks: false) {
+                if let problem = Rules.problem(withProgram: program) ?? Rules.problem(withWord: word, among: model.agents) { model.error = problem; return }
+                let shut = services.map(\.id).filter(closed.contains)
+                if await model.edit(.add(program: program, word: word, closed: shut)) { model.show(.programReady(word)) }
+            }.padding(.top, 10)
+        }.padding(24).frame(width: 500)
     }
 
     private func button(_ value: String, _ title: String) -> some View {
-        Button(title) { choice = value; model.error = nil }.buttonStyle(Pill(kind: choice == value ? .main : .plain, wide: true, height: 31))
+        Button(title) { choice = value; model.error = nil }.buttonStyle(Pill(kind: choice == value ? .main : .plain, wide: true, height: 32))
             .accessibilityAddTraits(choice == value ? .isSelected : [])
+    }
+}
+
+/// After a program was added: what to start it with.
+private struct ReadySheet: View {
+    let model: Model, agent: Agent
+
+    var body: some View {
+        let claude = agent.program == "Claude Code", lines = launchLines(agent.program, word: agent.word).contains { $0.line != nil }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(agent.word) is ready").text(17, .bold).padding(.bottom, 4)
+            Text(claude ? "Start \(agent.program) with these lines in Terminal. Its requests will show in History as \(agent.word)."
+                 : lines ? "Set up \(agent.program) with these lines. Its requests will show in History as \(agent.word)."
+                 : "Set up \(agent.program) with its word. Its requests will show in History as \(agent.word).")
+                .text(13, .regular, .faint).fixedSize(horizontal: false, vertical: true).padding(.bottom, 14)
+            LaunchLines(model: model, program: agent.program, word: agent.word, firstNote: !claude)
+            HStack {
+                Spacer()
+                Button("Done") { model.show(nil) }.buttonStyle(Pill(kind: .main)).keyboardShortcut(.defaultAction).accessibilityIdentifier("done")
+                    .background { Button("") { model.show(nil) }.keyboardShortcut(.cancelAction).opacity(0).focusable(false).accessibilityHidden(true) }    // Esc too
+            }.padding(.top, 18)
+        }.padding(24).frame(width: 500)
     }
 }
 
@@ -335,11 +408,15 @@ private struct RenameAgentSheet: View {
             Text("Rename \(word)").text(17, .semibold)
             Labeled(title: "New word") {
                 TextField("", text: $new).field().focused($typing).onAppear { typing = true }.disabled(model.busy).accessibilityIdentifier("word")
-                Hint(String(localized: "An agent set up with “\(word)” becomes “unnamed” until its settings say the new word, and what is closed to it is then open."))
+                Hint(String(localized: "A program set up with “\(word)” becomes “unnamed” until its settings say the new word, and what is closed to it is then open."))
             }
             Bottom(model: model, title: "Rename", kind: .main, ready: !new.isEmpty && new != word, asks: false) {
                 if let problem = Rules.problem(withWord: new, among: model.agents.filter { $0.word != word }) { model.error = problem; return }
-                if await model.edit(.rename(word, to: new)) { model.show(nil) }
+                let open = model.expandedProgram == word
+                if await model.edit(.rename(word, to: new)) {
+                    if open { model.expandedProgram = new }
+                    model.show(nil)
+                }
             }
         }.padding(24).frame(width: 415)
     }

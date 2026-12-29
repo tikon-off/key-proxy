@@ -4,9 +4,20 @@ import Shared
 
 /// What the password window says: the change first, then the key and where it goes.
 /// Names stand in “”, which a name cannot contain, so a name cannot pass for a part of the sentence.
-func question(for change: Change, among services: [Service]) -> String {
+func question(for change: Change, among services: [Service], calendar: Calendar = .ofThisMac()) -> String {
     func term(_ t: Term) -> String {
-        switch t { case .quarter: "for 15 minutes"; case .hour: "for 1 hour"; case .untilOff: "until switched off" }
+        switch t {
+        case .quarter: return "for 15 minutes"
+        case .hour: return "for 1 hour"
+        case .day: return "for 1 day"
+        case .week: return "for 1 week"
+        case .month: return "for 1 month"
+        case .untilOff: return "until switched off"
+        case .until:    // the day is read back from the very time the file will hold
+            let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX")
+            format.calendar = calendar; format.timeZone = calendar.timeZone; format.dateFormat = "MMMM d, yyyy"
+            return "through " + format.string(from: Date(timeIntervalSince1970: Double(t.end(from: Date(), calendar: calendar) - 1)))
+        }
     }
     func service(_ id: String) -> Service? { services.first { $0.id == id } }
     func goes(_ last4: String?, _ s: Service?) -> String {

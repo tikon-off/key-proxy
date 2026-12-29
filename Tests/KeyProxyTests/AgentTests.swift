@@ -21,7 +21,7 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
         #expect(!Rules.isWord(bad), "\(bad)")
     }
     let others = [Agent(word: "tui", program: "Codex")]
-    #expect(Rules.problem(withWord: "kea", among: others) == nil && Rules.problem(withWord: "tui", among: others) == "Another agent has this word.")
+    #expect(Rules.problem(withWord: "kea", among: others) == nil && Rules.problem(withWord: "tui", among: others) == "Another program has this word.")
     #expect(Set(birds).count == 50 && birds.count == 50)
     for program in programs + ["My tool (v2)", "x"] { #expect(Rules.problem(withProgram: program) == nil, "\(program)") }
     for bad in ["", " ", "a\nb", " a", "a ", "Prográm", String(repeating: "p", count: 31)] { #expect(Rules.problem(withProgram: bad) != nil, "\(bad)") }
@@ -61,6 +61,32 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
     #expect(throws: Failure.self) { try changes.changed(full, .add(program: "x"), services) }
 }
 
+@Test func aProgramIsAddedWithItsWordAndWhatIsClosedToIt() throws {
+    let changes = Changes(Store(dir: try folder())), services = [keyed("tavily"), keyed("brave")]
+    let others = [Agent(word: "kea", program: "Codex")]
+    let (added, word) = try changes.changed(others, .add(program: "x", word: "weka", closed: ["brave", "brave"]), services)
+    #expect(word == "weka" && added == others + [Agent(word: "weka", program: "x", closed: ["brave"])])
+    let (picked, bird) = try changes.changed(others, .add(program: "x", closed: ["tavily"]), services)
+    let new = try #require(bird)
+    #expect(picked.last?.closed == ["tavily"] && new != "kea" && birds.contains(new))
+    for bad in ["kea", "none", "unnamed", "sk-x", "", "K", "a b", "a\"b", "{vars.x}"] {
+        #expect(throws: Failure.self, "\(bad)") { try changes.changed(others, .add(program: "x", word: bad), services) }
+    }
+    #expect(throws: Failure.self) { try changes.changed(others, .add(program: "x", word: "weka", closed: ["brave", "exa"]), services) }
+    let sent = try JSONDecoder().decode(AgentChange.self, from: JSONEncoder().encode(AgentChange.add(program: "x", word: "weka", closed: ["brave"])))
+    #expect(try changes.changed(others, sent, services).0 == added.map { $0.word == "weka" ? Agent(word: "weka", program: "x", closed: ["brave"]) : $0 })
+}
+
+@Test func aRequestWithoutWordOrClosuresStillReads() throws {
+    let changes = Changes(Store(dir: try folder())), services = [keyed("tavily"), keyed("brave")]
+    for old in [#"{"add":{"program":"x"}}"#, #"{"add":{"program":"x","word":null,"closed":null}}"#] {
+        let asked = try JSONDecoder().decode(AgentChange.self, from: Data(old.utf8))
+        guard case .add("x", nil, nil) = asked else { Issue.record("\(old)"); continue }
+        #expect(try changes.changed([], asked, services).0.map(\.closed) == [[]])
+    }
+    #expect(throws: Failure.self) { try changes.changed([], .add(program: "x", closed: ["brave", "brave", "brave"]), services) }
+}
+
 @Test func theListOfAgentsIsKeptAndADeletedServiceLeavesIt() throws {
     let store = Store(dir: try folder()), changes = Changes(store)
     #expect(store.agents().isEmpty)
@@ -97,13 +123,13 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
 @Test func historyNamesTheAgent() throws {
     let line = #"{"ts":"2026-12-28T20:00:00.000+0000","status":403,"service":"tavily","method":"POST","path":"/search","refused":"closed_for_agent","agent":"kea"}"#
     let event = try #require(Event(line: line[...]))
-    #expect(event.agent == "kea" && event.mark == "kea")
+    #expect(event.agent == "kea" && event.mark == nil)
     let refusal = try #require(Refusal(event, title: "Tavily", own: false))
-    #expect(refusal.why == "Tavily is closed for kea." && refusal.whatToDo == "Open it on the Agents page if the agent needs it." && !refusal.offersToOpen)
+    #expect(refusal.why == "Tavily is closed for kea." && refusal.whatToDo == "Open it on the Programs page if the agent needs it." && !refusal.offersToOpen)
     var caught = event; caught.caught = true
-    #expect(caught.mark == "kea, caught")
+    #expect(caught.mark == "caught")
     caught.ownSignIn = true; caught.agent = "unnamed"
-    #expect(caught.mark == "unnamed, caught, own sign-in")
+    #expect(caught.mark == "caught, own sign-in")
     let old = try #require(Event(line: #"{"ts":"2026-12-28T20:00:00.000+0000","status":200,"service":"tavily","path":"/search"}"#))
     #expect(old.agent == nil && old.mark == nil)
 }
@@ -143,7 +169,7 @@ func caddyTellsAgentsApart() async throws {
     ]
     for (headers, _) in cases { #expect(get("/mine/x", headers) == through, "\(headers)") }
     let shut = get("/mine/x", ["Authorization: Bearer tui"])
-    #expect(shut == #"{"error":{"from":"key-proxy","type":"closed_for_agent","message":"key-proxy: mine is closed for tui.","what_to_do":"Open it for tui on the Agents page of the Key Proxy app."}} 403"#)
+    #expect(shut == #"{"error":{"from":"key-proxy","type":"closed_for_agent","message":"key-proxy: mine is closed for tui.","what_to_do":"Open it for tui on the Programs page of the Key Proxy app."}} 403"#)
     #expect(get("/mine/x", ["X-Api-Key: moa"]).contains("mine is closed for moa."))
     #expect(get("/other/x", ["Authorization: Bearer tui"]) == "got Bearer SECRET-other| 200")    // only the closed one
     #expect(get("/nobody/x", ["X-Api-Key: kea"]).contains("unknown_service"))
