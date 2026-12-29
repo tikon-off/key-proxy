@@ -231,7 +231,7 @@ private struct KeyDetail: View {
             HStack {
                 Text("Recent requests").text(13, .semibold)
                 Spacer()
-                Button { model.go(.history) } label: {
+                Button { model.allHistory(key: service.id) } label: {
                     Text("All history").text(13, .medium, .blueInk).contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6).inset(by: -4))
                 }.buttonStyle(Bare()).accessibilityIdentifier("all-history")
             }.padding(.bottom, 4)
@@ -267,9 +267,16 @@ private struct KeyDetail: View {
         }
     }
 
+    private var none: String {
+        if model.logPending { return String(localized: "Reading the history…") }
+        if model.logUnreadable { return String(localized: "The history cannot be read in full") }
+        if model.logTrimmed, let start = model.logStart { return String(localized: "None since \(Words.date(start, "MMMM d"))") }
+        return String(localized: "No requests from agents yet")
+    }
+
     @ViewBuilder private var recent: some View {
-        let events = model.history.filter { $0.service == service.id }.prefix(3)
-        if events.isEmpty { Text(model.historyCut ? "None among the latest requests" : "No requests from agents yet").text(13, .regular, .faint).padding(.vertical, 6) }
+        let events = Array(model.history.lazy.filter { $0.service == service.id }.prefix(3))
+        if events.isEmpty { Text(none).text(13, .regular, .faint).padding(.vertical, 6) }
         ForEach(events) { event in
             let refusal = model.refusal(event)
             HStack(alignment: .top, spacing: 16) {

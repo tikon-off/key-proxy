@@ -156,7 +156,7 @@ private func written(_ services: [Service], _ agents: [Agent] = [], log: [String
     try FileManager.default.createDirectory(atPath: "\(dir)/log", withIntermediateDirectories: true)
     try JSONEncoder().encode(services).write(to: URL(fileURLWithPath: "\(dir)/\(Place.services)"))
     try JSONEncoder().encode(agents).write(to: URL(fileURLWithPath: "\(dir)/\(Place.agents)"))
-    try log.joined(separator: "\n").write(toFile: "\(dir)/\(Place.log)", atomically: true, encoding: .utf8)
+    try log.map { $0 + "\n" }.joined().write(toFile: "\(dir)/\(Place.log)", atomically: true, encoding: .utf8)
     return dir
 }
 private func line(_ service: String, _ status: Int) -> String {
@@ -187,18 +187,6 @@ private func line(_ service: String, _ status: Int) -> String {
     #expect(model.sheet == about[0] && model.expandedKey == nil && model.expandedProgram == nil)
     model.busy = false
     for sheet in about { model.sheet = sheet; model.refresh(); #expect(model.sheet == nil, "\(sheet)") }
-}
-
-@Test @MainActor func aCutHistoryDoesNotSayThereWasNoRequest() throws {
-    let short = try written([], log: [line("tavily", 200)])
-    #expect(!readHistory(dir: short).cut)
-    let long = try written([], log: Array(repeating: line("tavily", 200), count: 501))
-    #expect(readHistory(dir: long).cut && readHistory(dir: long).events.count == 500)
-    let model = Model(dir: long, helper: nil)
-    model.refresh()
-    #expect(model.lastRequest { $0.service == "brave" }.text == "—")
-    for name in ["key-proxy-1.log", "key-proxy-2.log"] { try "".write(toFile: "\(short)/log/\(name)", atomically: true, encoding: .utf8) }
-    #expect(readHistory(dir: short).cut)    // only one of the older parts is read
 }
 
 @Test @MainActor func aProgramsRowSaysHowManyKeysItCanUse() {

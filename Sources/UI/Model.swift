@@ -12,10 +12,17 @@ public final class Model {
     public var agents: [Agent] = []
     public var spans: [String: Span] = [:]
     public var history: [Event] = []
-    var historyCut = false               // older requests were left out of `history`
+    var logStart: Date?                  // the first line of the log that is still kept
+    var logTrimmed = false               // older parts of the log may have been deleted
+    var logUnreadable = false            // what is in `history` is not all of it
+    var logPending = false               // the first reading of the log is not over
+    public var period = Period.today     // of History, as what follows
+    public var pickedKey: String?        // "": requests to nothing that is here
+    public var pickedProgram: String?    // "": lines that name no program
     public var health = Health(running: true)
     public var stopped: Date?            // seen by us, so it can be missing
-    public var now = Date()
+    public var now = Date() { didSet { let day = Calendar.current.startOfDay(for: now); if day != today { today = day } } }
+    public private(set) var today = Calendar.current.startOfDay(for: Date())    // for what must not be redrawn each second
     public var page: Page = .keys
     public var expandedKey: String?      // at most one row of a list is open
     public var expandedProgram: String?
@@ -31,11 +38,13 @@ public final class Model {
 
     private let helper: HelperClient?
     private let dir: String
-    private var logStamp: [Date?] = []
+    private let log: LogReader
+    private var logStamp: LogReader.Stamp?
+    private var reading = false
     @ObservationIgnored weak var window: NSWindow?    // our one window, to bring back after macOS's dialog
 
     public init(dir: String = Place.dir, helper: HelperClient? = HelperClient()) {
-        self.dir = dir; self.helper = helper
+        self.dir = dir; self.helper = helper; log = LogReader(dir: dir)
         seen = UserDefaults.standard.object(forKey: "seen") as? Date ?? Date()
     }
 
@@ -48,10 +57,13 @@ public final class Model {
 
     /// What stands under "Last request": the time of the latest one, or of a refusal by the rule of the mark.
     func lastRequest(where mine: (Event) -> Bool) -> (text: String, refused: Bool) {
-        let events = history.filter(mine)
         func when(_ time: Date) -> String { Words.date(time, Calendar.current.isDate(time, inSameDayAs: now) ? "HH:mm" : "MMM d") }
-        if let judged = events.first(where: { !$0.ownSignIn }), judged.isRefusal { return (String(localized: "Refused \(when(judged.time))"), true) }
-        return (events.first.map { when($0.time) } ?? (historyCut ? "—" : String(localized: "Not yet")), false)
+        if let judged = history.first(where: { !$0.ownSignIn && mine($0) }), judged.isRefusal { return (String(localized: "Refused \(when(judged.time))"), true) }
+        if let last = history.first(where: mine) { return (when(last.time), false) }
+        if logPending { return ("…", false) }
+        if logUnreadable { return ("—", false) }
+        if logTrimmed, let logStart { return (String(localized: "Not since \(Words.date(logStart, "MMM d"))"), false) }
+        return (String(localized: "Not yet"), false)
     }
     /// Set to be on, whether or not Key Proxy runs now.
     func isSet(_ id: String) -> Bool { (spans[id]?.end ?? 0) > Int(now.timeIntervalSince1970) }
@@ -60,7 +72,7 @@ public final class Model {
     public func isMarked(_ id: String) -> Bool { history.first { $0.service == id && !$0.ownSignIn }?.isRefusal ?? false }
     /// The icon carries it until the window is opened.
     public var unseen: Event? {
-        history.first { event in event.isRefusal && !event.ownSignIn && event.time > seen && services.contains { $0.id == event.service } }
+        history.prefix { $0.time > seen }.first { event in event.isRefusal && !event.ownSignIn && services.contains { $0.id == event.service } }
     }
     public func refusal(_ event: Event) -> Refusal? {
         let service = service(event.service)
@@ -85,13 +97,36 @@ public final class Model {
             read[service.id] = Span(start: written ?? now, end: end)
         }
         if read != spans { spans = read }
-        let stamp = ["log", Place.log].map { (try? files.attributesOfItem(atPath: "\(dir)/\($0)"))?[.modificationDate] as? Date }
-        if stamp != logStamp { logStamp = stamp; (history, historyCut) = readHistory(dir: dir) }
+        readLog()
         if let id = expandedKey, !services.contains(where: { $0.id == id }) { expandedKey = nil }
         if let word = expandedProgram, !agents.contains(where: { $0.word == word }) { expandedProgram = nil }
         // A sheet about what is gone would cover the window and show nothing. While busy, the sheet's own change runs.
         if !busy, let sheet, !stands(sheet) { self.sheet = nil }
         if page == .interception && helper != nil { readTrust() }    // pictures of the window set their own
+    }
+
+    /// Only when a file of the log has changed. A little that was appended is read at once; much, as at the start,
+    /// is read aside, and the window goes on meanwhile.
+    private func readLog() {
+        guard !reading else { return }
+        let stamp = log.stamp()
+        guard stamp != logStamp else { return }
+        let first = logStamp == nil
+        logStamp = stamp
+        if log.backlog(stamp) <= 256_000 { return take(log.read(stamp)) }
+        reading = true
+        logPending = first
+        let log = log
+        Task {
+            let read = await Task.detached { log.read(stamp) }.value
+            take(read)
+            reading = false; logPending = false
+        }
+    }
+
+    private func take(_ read: Log) {
+        history = read.events
+        logStart = read.start; logTrimmed = read.trimmed; logUnreadable = read.unreadable
     }
 
     private func stands(_ sheet: Sheet) -> Bool {
@@ -131,6 +166,11 @@ public final class Model {
         UserDefaults.standard.set(seen, forKey: "seen")
     }
     public func openKey(_ id: String) { page = .keys; expandedKey = id; error = nil }
+    /// "All history" of one key or one program: everything that is counted, of that one only.
+    func allHistory(key: String? = nil, program: String? = nil) {
+        pickedKey = key; pickedProgram = program; period = .month; onlyRefusals = false
+        go(.history)
+    }
     public func go(_ page: Page) { self.page = page; error = nil; refresh() }
 
     // MARK: changing

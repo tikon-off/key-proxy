@@ -123,13 +123,13 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
 @Test func historyNamesTheAgent() throws {
     let line = #"{"ts":"2026-12-28T20:00:00.000+0000","status":403,"service":"tavily","method":"POST","path":"/search","refused":"closed_for_agent","agent":"kea"}"#
     let event = try #require(Event(line: line[...]))
-    #expect(event.agent == "kea" && event.mark == "kea")
+    #expect(event.agent == "kea" && event.mark == nil)
     let refusal = try #require(Refusal(event, title: "Tavily", own: false))
     #expect(refusal.why == "Tavily is closed for kea." && refusal.whatToDo == "Open it on the Programs page if the agent needs it." && !refusal.offersToOpen)
     var caught = event; caught.caught = true
-    #expect(caught.mark == "kea, caught")
+    #expect(caught.mark == "caught")
     caught.ownSignIn = true; caught.agent = "unnamed"
-    #expect(caught.mark == "unnamed, caught, own sign-in")
+    #expect(caught.mark == "caught, own sign-in")
     let old = try #require(Event(line: #"{"ts":"2026-12-28T20:00:00.000+0000","status":200,"service":"tavily","path":"/search"}"#))
     #expect(old.agent == nil && old.mark == nil)
 }

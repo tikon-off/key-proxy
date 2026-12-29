@@ -133,6 +133,9 @@ struct AgentsPage: View {
             }
             LaunchLines(model: model, program: agent.program, word: agent.word)
             HStack(spacing: 6) {
+                Button { model.allHistory(program: agent.word) } label: {
+                    Text("All history").text(13, .medium, .blueInk).contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6).inset(by: -4))
+                }.buttonStyle(Bare()).accessibilityIdentifier("all-history")
                 Spacer()
                 Button("Rename…") { model.show(.renameAgent(agent.word)) }.buttonStyle(Pill())
                     .disabled(!model.health.running).accessibilityIdentifier("rename-\(agent.word)")

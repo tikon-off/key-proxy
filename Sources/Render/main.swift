@@ -53,7 +53,21 @@ func at(_ h: Int, _ m: Int) -> Date { zone.date(bySettingHour: h, minute: m, sec
         event(at(14, 11), "brave", "/brave/res/v1/web/search", "unnamed", status: 403, refused: "switched_off"),
         event(at(14, 2), "opencode-go", "/opencode-go/inference/go/openai/v1/chat/completions", "kea", status: 429),
         event(at(13, 5), "omlx", "/omlx/v1/chat/completions", "unnamed"),
-    ].enumerated().map { var e = $1; e.id = $0; return e }
+    ]
+    // The rest of the day, to the numbers of the mockups.
+    let paths = ["anthropic": "/v1/messages", "omlx": "/omlx/v1/chat/completions", "tavily": "/tavily/search",
+                 "firecrawl": "/firecrawl/v2/scrape", "opencode-go": "/opencode-go/inference/go/openai/v1/chat/completions"]
+    var rest = [("karoro", "anthropic", 63), ("karoro", "firecrawl", 9), ("karoro", "tavily", 9), ("kea", "omlx", 20), ("kea", "anthropic", 15),
+                ("kea", "opencode-go", 7), ("tui", "tavily", 7), ("tui", "firecrawl", 2), ("unnamed", "firecrawl", 2)]
+    var time = at(13, 58)
+    while !rest.isEmpty {
+        for index in rest.indices {
+            model.history.append(event(time, rest[index].1, paths[rest[index].1]!, rest[index].0))
+            time -= 190; rest[index].2 -= 1
+        }
+        rest.removeAll { $0.2 == 0 }
+    }
+    model.history = model.history.sorted { $0.time > $1.time }.enumerated().map { var e = $1; e.id = 1000 - $0; return e }
     model.agents = [Agent(word: "karoro", program: "Claude Code"), Agent(word: "kea", program: "opencode", closed: ["brave", "tavily"]),
                     Agent(word: "tui", program: "Codex", closed: ["brave", "anthropic", "omlx", "opencode-go"])]
     return model
@@ -105,7 +119,7 @@ draw("KeyOpen-error") { $0.expandedKey = "brave"; $0.error = "The password was n
 draw("Keys-many") { manyKeys($0) }
 draw("Keys-many-last-open") { manyKeys($0); $0.expandedKey = "github" }
 draw("Keys-long-names") { longNames($0) }
-draw("Keys-history-cut") { $0.historyCut = true; $0.history.removeAll { ["omlx", "brave"].contains($0.service) }; $0.expandedKey = "omlx" }
+draw("Keys-history-cut") { $0.logTrimmed = true; $0.logStart = at(9, 0).addingTimeInterval(-9 * 86400); $0.history.removeAll { ["omlx", "brave"].contains($0.service) }; $0.expandedKey = "omlx" }
 draw("Empty") { $0.services = []; $0.history = []; $0.agents = [] }
 draw("Stopped") { $0.health = Health(running: false); $0.stopped = at(14, 31) }
 draw("Stopped-reason") { $0.health = Health(running: false, reason: "Its port is taken by the program “python3”: quit it."); $0.stopped = at(14, 31) }
@@ -147,8 +161,62 @@ draw("Replace-local") { $0.expandedKey = "omlx"; $0.sheet = .replace("omlx") }
 draw("Replaced") { $0.sheet = .note(title: "Key saved", text: "Firecrawl accepted the new key. The old key •••• 9dRt still works at the service: delete it there.") }
 draw("Delete") { $0.expandedKey = "firecrawl"; $0.sheet = .delete("firecrawl") }
 draw("Delete-local") { $0.expandedKey = "omlx"; $0.sheet = .delete("omlx") }
+/// One request on each of `days` before today.
+@MainActor func earlier(_ m: Model, _ days: [Int], _ change: (inout Event) -> Void = { _ in }) {
+    for day in days {
+        var e = Event(time: at(11, 5).addingTimeInterval(Double(-86400 * day)), service: "tavily", path: "/tavily/search", status: 200)
+        e.id = -day; e.agent = "tui"; change(&e); m.history.append(e)
+    }
+}
 draw("History") { $0.page = .history }
+draw("HistoryOne") { $0.page = .history; $0.pickedProgram = "karoro" }
+draw("History-both") { $0.page = .history; $0.pickedProgram = "karoro"; $0.pickedKey = "firecrawl" }
+draw("History-refused") { $0.page = .history; $0.onlyRefusals = true }
+draw("History-nothing-chosen-has") { $0.page = .history; $0.pickedProgram = "kea"; $0.pickedKey = "brave" }
 draw("History-caught-and-closed") { m in m.history[0].caught = true; m.history[1].caught = true; m.history[1].ownSignIn = true; m.history[2].refused = "closed_for_agent"; m.page = .history }
+draw("History-week") { earlier($0, [1, 2, 6]); $0.history.removeFirst(132); $0.period = .week; $0.page = .history }
+draw("History-since") { m in
+    m.period = .month; m.logStart = at(9, 0).addingTimeInterval(-9 * 86400); m.logTrimmed = true; m.page = .history
+}
+draw("History-since-today") { $0.logStart = at(10, 12); $0.page = .history }
+draw("History-old-events") { m in
+    for index in m.history.indices where index % 3 == 0 { m.history[index].agent = nil }
+    m.page = .history
+}
+draw("History-old-events-picked") { m in
+    for index in m.history.indices where index % 3 == 0 { m.history[index].agent = nil }
+    m.pickedProgram = ""; m.page = .history
+}
+draw("History-gone") { m in
+    for (index, id) in ["weather", "exa", nil].enumerated() {
+        var e = Event(time: at(14, 32), service: id, path: "/x", status: 404, refused: id == nil ? "unknown_service" : id == "exa" ? "no_key" : nil)
+        e.id = 2000 + index; e.agent = index == 0 ? "weka" : "unnamed"; m.history.insert(e, at: 0)
+    }
+    m.page = .history
+}
+draw("History-gone-picked") { m in
+    var e = Event(time: at(14, 32), service: "weather", path: "/weather/x"); e.id = 2000; e.agent = "karoro"; m.history.insert(e, at: 0)
+    m.pickedKey = "weather"; m.page = .history
+}
+draw("History-many") { m in
+    manyKeys(m)
+    for (index, id) in ["openai", "deepseek", "mistral", "github"].enumerated() {
+        var e = Event(time: at(14, 32), service: id, path: "/x"); e.id = 2000 + index; e.agent = ["weka", "tui", "moa", "ruru"][index]; m.history.insert(e, at: 0)
+    }
+    m.page = .history
+}
+draw("History-many-last-chosen") { m in
+    manyKeys(m)
+    for (index, id) in ["openai", "deepseek", "mistral", "github"].enumerated() {
+        var e = Event(time: at(14, 32), service: id, path: "/x"); e.id = 2000 + index; e.agent = "weka"; m.history.insert(e, at: 0)
+    }
+    m.pickedKey = "github"; m.page = .history
+}
+draw("History-long-names") { longNames($0); $0.period = .week; $0.pickedKey = String(repeating: "w", count: 30); $0.page = .history }
+draw("History-none") { $0.history = []; $0.page = .history }
+draw("History-reading") { $0.history = []; $0.logPending = true; $0.page = .history }
+draw("History-unreadable") { $0.history = []; $0.logUnreadable = true; $0.page = .history }
+draw("Stopped-history") { $0.health = Health(running: false); $0.stopped = at(14, 31); $0.page = .history }
 draw("Interception") { m in
     m.services[0].intercepts = true; m.services[1].intercepts = true
     m.health = Health(running: true, catching: true, dns: true)
