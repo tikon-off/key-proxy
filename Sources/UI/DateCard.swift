@@ -16,53 +16,80 @@ extension Term {
     }
 }
 
+/// What the calendar counts, apart from its look. The month shown is that of the chosen day, so what "Set"
+/// takes is always in sight.
+struct Picking {
+    let calendar: Calendar, days: ClosedRange<Day>
+    init(now: Date, calendar: Calendar = .ofThisMac()) { self.calendar = calendar; days = Term.days(from: now, in: calendar) }
+
+    /// The empty places before the first of the month: the week starts on Monday.
+    func blanks(_ day: Day) -> Int { (calendar.component(.weekday, from: first(day)) + 5) % 7 }
+    func length(_ day: Day) -> Int { calendar.range(of: .day, in: .month, for: first(day))!.count }
+    func first(_ day: Day) -> Date { Day(day.year, day.month, 1).noon(in: calendar)! }
+
+    /// The nearest day that may be chosen.
+    func within(_ day: Day) -> Day { min(max(day, days.lowerBound), days.upperBound) }
+    /// Whether a month with a day to choose lies before (-1) or after (1).
+    func canTurn(_ day: Day, _ step: Int) -> Bool {
+        let month = Day(day.year, day.month, 1)
+        return step < 0 ? Day(days.lowerBound.year, days.lowerBound.month, 1) < month : month < Day(days.upperBound.year, days.upperBound.month, 1)
+    }
+    /// The same day of another month, or the nearest there is.
+    func turned(_ day: Day, _ step: Int) -> Day { moved(day, .month, step) }
+    /// The day an arrow goes to; the same one at either end.
+    func moved(_ day: Day, _ part: Calendar.Component, _ by: Int) -> Day {
+        day.noon(in: calendar).flatMap { calendar.date(byAdding: part, value: by, to: $0) }.map { within(Day($0, in: calendar)) } ?? days.lowerBound
+    }
+
+    func onThrough(_ day: Day) -> String {
+        let format = Words.dayFormat("MMMM d", day, today: days.lowerBound)
+        return String(localized: "On through \(Words.date(day.noon(in: calendar) ?? first(day), format))")
+    }
+}
+
 /// The calendar of "Until a date…". The arrows move the chosen day, Return takes it, Esc closes.
 struct DateCard: View {
     let model: Model, asks: Bool
     let cancel: () -> Void, set: (Day) -> Void
     @State private var day: Day
-    @State private var month: Day    // its first day: the month shown
     @FocusState private var inGrid: Bool
-    private let calendar = Calendar.ofThisMac()
 
     init(model: Model, day: Day, asks: Bool, cancel: @escaping () -> Void, set: @escaping (Day) -> Void) {
         self.model = model; self.asks = asks; self.cancel = cancel; self.set = set
-        _day = State(initialValue: day); _month = State(initialValue: Day(day.year, day.month, 1))
+        _day = State(initialValue: day)
     }
 
-    private var days: ClosedRange<Day> { Term.days(from: model.now, in: calendar) }
-
     var body: some View {
-        let first = month.noon(in: calendar)!, days = days
-        let before = (calendar.component(.weekday, from: first) + 5) % 7    // the week starts on Monday
-        let count = calendar.range(of: .day, in: .month, for: first)!.count
+        let picking = Picking(now: model.now), shown = picking.within(day)    // midnight may pass with the card open
+        let first = picking.first(shown)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text(Words.date(first, "MMMM yyyy")).text(14, .semibold).padding(.leading, 8)
                 Spacer()
-                arrow("chevron.left", "Previous month", -1, Day(days.lowerBound.year, days.lowerBound.month, 1) < month)
-                arrow("chevron.right", "Next month", 1, month < Day(days.upperBound.year, days.upperBound.month, 1))
+                arrow("chevron.left", "Previous month", picking.canTurn(shown, -1)) { day = picking.turned(shown, -1) }
+                arrow("chevron.right", "Next month", picking.canTurn(shown, 1)) { day = picking.turned(shown, 1) }
             }.padding(.bottom, 8)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
                 ForEach(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"], id: \.self) { Text(verbatim: $0).text(12, .regular, .faint).frame(height: 22, alignment: .top) }
-                ForEach(-before..<0, id: \.self) { _ in Color.clear.frame(height: 30) }    // ids apart from the days'
-                ForEach(1...count, id: \.self) { n in cell(Day(month.year, month.month, n), days) }
+                ForEach(-picking.blanks(shown)..<0, id: \.self) { _ in Color.clear.frame(height: 30) }    // ids apart from the days'
+                ForEach(1...picking.length(shown), id: \.self) { n in cell(Day(shown.year, shown.month, n), chosen: n == shown.day, picking) }
             }
             .focusable(interactions: .edit).focused($inGrid).focusEffectDisabled().ring(inGrid && model.byKeyboard, 8)
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-                switch press.key { case .leftArrow: move(-1); case .rightArrow: move(1); case .upArrow: move(-7); default: move(7) }
+                let by = switch press.key { case .leftArrow: -1; case .rightArrow: 1; case .upArrow: -7; default: 7 }
+                day = picking.moved(shown, .day, by)
                 return .handled
             }
             Rectangle().fill(Color.line).frame(height: 1).padding(.top, 10)
             VStack(alignment: .leading, spacing: 0) {
-                Text("On through \(Words.date(day.noon(in: calendar) ?? first, format(days.lowerBound)))").text(13)
+                Text(picking.onThrough(shown)).text(13)
                 if asks { Text("Needs your password").text(13, .regular, .faint) }
             }.padding(.top, 10).padding(.leading, 8)
             HStack(spacing: 6) {
                 Spacer()
                 Button("Cancel", action: cancel).buttonStyle(Pill()).keyboardShortcut(.cancelAction).accessibilityIdentifier("date-cancel")
-                Button("Set") { set(day) }.buttonStyle(Pill(kind: .main)).keyboardShortcut(.defaultAction).accessibilityIdentifier("date-set")
-                    .disabled(!days.contains(day) || !model.health.running)
+                Button("Set") { set(shown) }.buttonStyle(Pill(kind: .main)).keyboardShortcut(.defaultAction).accessibilityIdentifier("date-set")
+                    .disabled(!model.health.running)
             }.padding(.top, 10)
         }
         .padding(14).frame(width: 272)
@@ -70,33 +97,26 @@ struct DateCard: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.line))
         .accessibilityElement(children: .contain).accessibilityLabel("Until a date")
         .onAppear { inGrid = true }
+        // Kept, not only shown: the choice that was moved to today does not jump back.
+        .onChange(of: picking.days.lowerBound) { day = picking.within(day) }
     }
 
-    /// With the year only when the month alone could be taken for this one.
-    private func format(_ today: Day) -> String { day.year != today.year && day.month == today.month ? "MMMM d, yyyy" : "MMMM d" }
-
-    private func cell(_ cell: Day, _ days: ClosedRange<Day>) -> some View {
-        let chosen = cell == day, open = days.contains(cell)
+    private func cell(_ cell: Day, chosen: Bool, _ picking: Picking) -> some View {
+        let open = picking.days.contains(cell)
         return Button { day = cell } label: {
             Text(verbatim: "\(cell.day)").text(13, chosen ? .semibold : .regular, chosen ? .white : open ? .ink : .faint).monospacedDigit()
                 .opacity(open ? 1 : 0.4).frame(maxWidth: .infinity).frame(height: 30)
                 .background { if chosen { Capsule().fill(Color.blue) } }.contentShape(Capsule())
         }.buttonStyle(.plain).focusable(false).disabled(!open).accessibilityAddTraits(chosen ? .isSelected : [])
+            .accessibilityLabel(cell.noon(in: picking.calendar).map { Words.date($0, "MMMM d, yyyy") } ?? "")
             .accessibilityIdentifier("day-\(cell.year)-\(cell.month)-\(cell.day)")
     }
 
-    private func arrow(_ symbol: String, _ label: LocalizedStringKey, _ step: Int, _ open: Bool) -> some View {
-        Button { month = Day(calendar.date(byAdding: .month, value: step, to: month.noon(in: calendar)!)!, in: calendar) } label: {
+    private func arrow(_ symbol: String, _ label: LocalizedStringKey, _ open: Bool, _ turn: @escaping () -> Void) -> some View {
+        Button(action: turn) {
             Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink)
                 .frame(width: 30, height: 30).contentShape(Rectangle())
         }.buttonStyle(Bare()).disabled(!open).accessibilityLabel(label)
-    }
-
-    private func move(_ by: Int) {
-        guard let now = day.noon(in: calendar), let date = calendar.date(byAdding: .day, value: by, to: now) else { return }
-        let next = Day(date, in: calendar)
-        guard days.contains(next) else { return }
-        day = next; month = Day(next.year, next.month, 1)
     }
 }
 

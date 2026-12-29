@@ -152,10 +152,17 @@ enum Words {
         let left = Double(end) - now.timeIntervalSince1970
         func whole(_ unit: Double) -> Int { max(1, Int((left / unit).rounded(.up))) }
         if whole(60) < 60 { return (String(localized: "\(whole(60)) min left"), true) }
-        if left < 2 * 86400 { return (String(localized: "\(whole(3600)) h left"), true) }
-        if left <= 14 * 86400 { return (String(localized: "\(whole(86400)) days left"), true) }
+        // A day and a week keep the time of day, so when the clocks go back they are an hour longer: not "25 h", not "8 days".
+        if left < 2 * 86400 { return (String(localized: "\(left > 86400 && left <= 90000 ? 24 : whole(3600)) h left"), true) }
+        if left <= 14 * 86400 + 3600 { return (String(localized: "\(Int(((left - 3600) / 86400).rounded(.up))) days left"), true) }
         // A date ends at the midnight after it: the second before is still the day that was chosen.
-        return (String(localized: "Until \(date(Date(timeIntervalSince1970: Double(end - 1)), "MMM d"))"), false)
+        let last = Date(timeIntervalSince1970: Double(end - 1)), calendar = Calendar.ofThisMac()
+        let format = dayFormat("MMM d", Day(last, in: calendar), today: Day(now, in: calendar))
+        return (String(localized: "Until \(date(last, format))"), false)
+    }
+    /// `format` with the year when the month alone could be taken for this one: a date a year ahead.
+    static func dayFormat(_ format: String, _ day: Day, today: Day) -> String {
+        day.year != today.year && day.month == today.month ? "\(format), yyyy" : format
     }
     static func day(_ date: Date, now: Date) -> String {
         let calendar = Calendar.current, day = Words.date(date, "MMMM d")

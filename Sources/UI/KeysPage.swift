@@ -61,6 +61,8 @@ struct ListCard<Item: Identifiable, Row: View, Controls: View, Detail: View, Foo
             }
             // Opened from elsewhere, the row may be below the edge.
             .onAppear { if let expanded { Task { reader.scrollTo(expanded) } } }
+            // A form or the calendar took the keyboard, and macOS's password window after it: the list has it again.
+            .onChange(of: model.sheet == nil && !model.busy) { _, free in if free && model.byKeyboard { Task { inList = true } } }
             .onChange(of: expanded) { _, id in if let id { choice = id; Task { reader.scrollTo(id) } } }
         }
     }
