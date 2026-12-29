@@ -4,7 +4,7 @@ A Mac app that keeps API keys away from AI agents. Agents use a service through 
 
 It needs macOS 26 or later and Apple silicon. It is free and open source.
 
-![Adding a key, a service with a refusal, a service switched off, the history](design/tour.gif)
+![The keys, a key opened, a term until a date, the history, the programs, interception](design/tour.gif)
 
 ## Why
 

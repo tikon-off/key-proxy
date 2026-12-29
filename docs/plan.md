@@ -128,5 +128,13 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **After an attack of a separate agent:** a word after `token` (as gh sends it) is known too; a damaged list of agents counts as none, in the helper and in the window, so it never stops turning off a catch. Left: a new agent may get the word of a deleted one.
 - **No header value reaches the log.** Caddy takes a word from a header only if it is a word of the list; a caller of a caught host may carry a real key there.
 
+## Version 0.6.0
+- **One window without a sidebar.** Tabs on top: Keys, History, Interception, Programs, About. The keys are one list; a row opens to its address, latest requests and buttons. A stopped service is a red band on every tab instead of a page of its own. Status and version moved to About. The design was drawn in a separate design chat and approved by the owner.
+- **"Agents" is now "Programs"** on screen only; `agents.json`, `closed_for_agent` and the log field `agent` keep their names. A program may be added with a word of its own and services closed from the start; the helper checks them as for a rename.
+- **Longer terms.** 15 minutes, an hour, a day, a week, a month, through a chosen day up to a year ahead, or until switched off. The helper computes the end from the term or the day, in the Mac's time zone, and writes the password window from that same end; the window never sends a moment of time. A day that ended while the password window was open is refused.
+- **History by key and by program**, over the whole kept log (up to three files of 5 MB), read once and then only what was added. A period longer than the kept log says "since" the first line instead of passing a part for the whole.
+- **The window comes back** after macOS's password or trust window, and turning catching on asks macOS's trust right away.
+- **After attacks of separate agents** (adding a program; the terms) and reviews of each part: an old request still reads, the list of closed services is bounded, the password window says "through" a day, a rotation of the log under a reading is not shown.
+
 ## Next
 - **Prompt injection.** Everything an agent reads from a search service, and everything it sends to a model, passes here. First a study: which checks exist that run on this Mac without sending text anywhere, how often they are wrong, and what they cost in time; and whether checking what leaves (a key or a file in a search query) does more good than guessing what came in. Caddy cannot read bodies on its own, so a check means a new part in the path of requests.
