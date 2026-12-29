@@ -88,7 +88,7 @@ struct AgentsPage: View {
                             Text(verbatim: agent.program).text(13, .regular, .faint).lineLimit(1)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Text(Self.count(agent, services)).text(13).frame(width: 130, alignment: .leading)
-                        LastRequest(last: model.lastRequest { $0.agent == agent.word })
+                        LastRequest(last: model.lastRequest(program: agent.word))
                     }
                 } controls: { _ in
                     EmptyView()

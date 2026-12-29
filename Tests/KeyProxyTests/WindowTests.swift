@@ -139,7 +139,7 @@ import Testing
     let model = Model(dir: "/nowhere", helper: nil)
     model.now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 14, minute: 30))!
     func event(_ ago: Double, _ status: Int = 200) -> Event { Event(time: model.now.addingTimeInterval(-ago), service: "brave", path: "/brave/x", status: status) }
-    func last() -> (text: String, refused: Bool) { model.lastRequest { $0.service == "brave" } }
+    func last() -> (text: String, refused: Bool) { model.lastRequest(key: "brave") }
     #expect(last() == ("Not yet", false))
     model.history = [event(86400)]
     #expect(last() == ("Dec 25", false))

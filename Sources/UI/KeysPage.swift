@@ -186,7 +186,7 @@ struct KeysPage: View {
                             .lineLimit(1).truncationMode(.middle)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     Text(key(service)).text(13, .regular, .faint).lineLimit(1).frame(width: 100, alignment: .leading)
-                    LastRequest(last: model.lastRequest { $0.service == service.id })
+                    LastRequest(last: model.lastRequest(key: service.id))
                 }
             } controls: {
                 TermControls(model: model, service: $0)
@@ -270,12 +270,12 @@ private struct KeyDetail: View {
     private var none: String {
         if model.logPending { return String(localized: "Reading the history…") }
         if model.logUnreadable { return String(localized: "The history cannot be read in full") }
-        if model.logTrimmed, let start = model.logStart { return String(localized: "None since \(Words.date(start, "MMMM d"))") }
+        if let start = model.logStart { return String(localized: "None since \(Words.date(start, "MMMM d"))") }
         return String(localized: "No requests from agents yet")
     }
 
     @ViewBuilder private var recent: some View {
-        let events = Array(model.history.lazy.filter { $0.service == service.id }.prefix(3))
+        let events = model.recent(key: service.id)
         if events.isEmpty { Text(none).text(13, .regular, .faint).padding(.vertical, 6) }
         ForEach(events) { event in
             let refusal = model.refusal(event)

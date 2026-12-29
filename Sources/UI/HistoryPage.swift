@@ -5,16 +5,8 @@ import SwiftUI
 struct HistoryPage: View {
     @Bindable var model: Model
 
-    /// A line of the list: a request, or the day the following ones belong to.
-    private enum Line: Identifiable {
-        case day(Date), request(Event)
-        var id: Int { switch self { case let .day(day): -Int(day.timeIntervalSince1970); case let .request(event): event.id } }
-    }
-
     var body: some View {
-        let calendar = Calendar.current, since = model.period.start(now: model.today, calendar: calendar)
-        let count = Count(model.history, since: since, key: model.pickedKey, program: model.pickedProgram)
-        let requests = model.onlyRefusals ? count.requests.filter(\.isRefusal) : count.requests
+        let shown = model.shown(), count = shown.count, since = shown.since
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(Count.headline(count.requests.count, model.period, since: since, kept: model.logStart, today: model.today,
@@ -32,13 +24,13 @@ struct HistoryPage: View {
                         Spacer()
                         Segments(choices: [("All", false, "all"), ("Refused", true, "refused")], chosen: $model.onlyRefusals)
                     }.padding(.top, 14).padding(.bottom, 4)
-                    if requests.isEmpty {
+                    if shown.lines.isEmpty {
                         Text(nothing(count.requests.isEmpty)).text(13, .regular, .faint).padding(.vertical, 8)
                     } else {
                         columns(Text("Time"), Text("Key"), Text("Program"), Text("What")) { Text("Result") }
                             .text(12, .regular, .faint).padding(.top, 3).padding(.bottom, 5)
                         separator
-                        ForEach(lines(requests, calendar)) { line in
+                        ForEach(shown.lines) { line in
                             switch line {
                             case let .day(day):
                                 Text(Words.day(day, now: model.today)).text(13, .semibold).padding(.top, 14).padding(.bottom, 6)
@@ -52,6 +44,9 @@ struct HistoryPage: View {
                 }
             }
             separator
+            if model.logDamaged > 0 {
+                Text("Lines of the log that could not be read, and are not counted: \(model.logDamaged)").text(12, .regular, .amberInk).padding(.top, 8)
+            }
             Text("No text of requests and no keys are kept here. A program without a word of its own is “unnamed”.").text(12, .regular, .faint).padding(.vertical, 10)
         }.padding(.horizontal, 42).padding(.top, 4)
     }
@@ -100,18 +95,6 @@ struct HistoryPage: View {
     }
 
     // MARK: the requests
-
-    /// Over more than one day, each day is named before its requests.
-    private func lines(_ events: [Event], _ calendar: Calendar) -> [Line] {
-        if model.period == .today { return events.map(Line.request) }
-        var lines: [Line] = [], day = Date.distantFuture
-        lines.reserveCapacity(events.count + model.period.rawValue)
-        for event in events {
-            if event.time < day { day = calendar.startOfDay(for: event.time); lines.append(.day(day)) }
-            lines.append(.request(event))
-        }
-        return lines
-    }
 
     private func columns(_ time: Text, _ key: Text, _ program: Text, _ what: Text, @ViewBuilder _ result: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 0) {

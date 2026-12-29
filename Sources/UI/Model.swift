@@ -11,9 +11,16 @@ public final class Model {
     public var services: [Service] = []
     public var agents: [Agent] = []
     public var spans: [String: Span] = [:]
-    public var history: [Event] = []
+    public var history: [Event] {
+        get { requests.events }
+        set { requests = Requests(events: newValue, latest: Latest(newValue)) }
+    }
+    private var requests = Requests() { didSet { logVersion += 1 } }
+    private var logVersion = 0
+    private struct Requests { var events: [Event] = [], latest = Latest() }
+    @ObservationIgnored private var lastShown: Shown?
     var logStart: Date?                  // the first line of the log that is still kept
-    var logTrimmed = false               // older parts of the log may have been deleted
+    var logDamaged = 0                   // lines of the log that could not be read
     var logUnreadable = false            // what is in `history` is not all of it
     var logPending = false               // the first reading of the log is not over
     public var period = Period.today     // of History, as what follows
@@ -38,7 +45,7 @@ public final class Model {
 
     private let helper: HelperClient?
     private let dir: String
-    private let log: LogReader
+    let log: LogReader
     private var logStamp: LogReader.Stamp?
     private var reading = false
     @ObservationIgnored weak var window: NSWindow?    // our one window, to bring back after macOS's dialog
@@ -56,23 +63,37 @@ public final class Model {
     public func title(_ id: String?) -> String { services.first { $0.id == id }?.title ?? id.flatMap(known)?.title ?? id ?? "—" }
 
     /// What stands under "Last request": the time of the latest one, or of a refusal by the rule of the mark.
-    func lastRequest(where mine: (Event) -> Bool) -> (text: String, refused: Bool) {
+    func lastRequest(key: String) -> (text: String, refused: Bool) { last(requests.latest.keys[key]) }
+    func lastRequest(program: String) -> (text: String, refused: Bool) { last(requests.latest.programs[program]) }
+    private func last(_ of: Latest.Of?) -> (text: String, refused: Bool) {
         func when(_ time: Date) -> String { Words.date(time, Calendar.current.isDate(time, inSameDayAs: now) ? "HH:mm" : "MMM d") }
-        if let judged = history.first(where: { !$0.ownSignIn && mine($0) }), judged.isRefusal { return (String(localized: "Refused \(when(judged.time))"), true) }
-        if let last = history.first(where: mine) { return (when(last.time), false) }
+        if let judged = of?.judged, judged.isRefusal { return (String(localized: "Refused \(when(judged.time))"), true) }
+        if let last = of?.recent.first { return (when(last.time), false) }
         if logPending { return ("…", false) }
         if logUnreadable { return ("—", false) }
-        if logTrimmed, let logStart { return (String(localized: "Not since \(Words.date(logStart, "MMM d"))"), false) }
+        // Caddy deletes old parts of the log by number and by age: before its first line nothing is known.
+        if let logStart { return (String(localized: "Not since \(Words.date(logStart, "MMM d"))"), false) }
         return (String(localized: "Not yet"), false)
+    }
+    /// The newest three requests of a key.
+    func recent(key: String) -> [Event] { requests.latest.keys[key]?.recent ?? [] }
+
+    /// What History shows now.
+    func shown() -> Shown {
+        let of = Shown.Of(version: logVersion, period: period, today: today, key: pickedKey, program: pickedProgram, refusedOnly: onlyRefusals)
+        if let lastShown, lastShown.of == of { return lastShown }
+        let shown = Shown(requests.events, of, calendar: .current)
+        lastShown = shown
+        return shown
     }
     /// Set to be on, whether or not Key Proxy runs now.
     func isSet(_ id: String) -> Bool { (spans[id]?.end ?? 0) > Int(now.timeIntervalSince1970) }
 
     /// A service carries the mark while its latest request with our key is a refusal: a subscription's own sign-in is not ours.
-    public func isMarked(_ id: String) -> Bool { history.first { $0.service == id && !$0.ownSignIn }?.isRefusal ?? false }
+    public func isMarked(_ id: String) -> Bool { requests.latest.keys[id]?.judged?.isRefusal ?? false }
     /// The icon carries it until the window is opened.
     public var unseen: Event? {
-        history.prefix { $0.time > seen }.first { event in event.isRefusal && !event.ownSignIn && services.contains { $0.id == event.service } }
+        services.compactMap { requests.latest.keys[$0.id]?.refused }.filter { $0.time > seen }.max { $0.time < $1.time }
     }
     public func refusal(_ event: Event) -> Refusal? {
         let service = service(event.service)
@@ -111,22 +132,26 @@ public final class Model {
         guard !reading else { return }
         let stamp = log.stamp()
         guard stamp != logStamp else { return }
-        let first = logStamp == nil
-        logStamp = stamp
-        if log.backlog(stamp) <= 256_000 { return take(log.read(stamp)) }
+        if log.backlog(stamp) <= 256_000 { return take(log.read(stamp), of: stamp) }
         reading = true
-        logPending = first
+        if logStamp == nil { logPending = true }
         let log = log
         Task {
             let read = await Task.detached { log.read(stamp) }.value
-            take(read)
-            reading = false; logPending = false
+            take(read, of: stamp)
+            reading = false
         }
     }
 
-    private func take(_ read: Log) {
-        history = read.events
-        logStart = read.start; logTrimmed = read.trimmed; logUnreadable = read.unreadable
+    /// A reading under which the files moved changes nothing: its stamp is not kept, so the next look reads again.
+    private func take(_ read: Log, of stamp: LogReader.Stamp) {
+        if read.incomplete {
+            if logStamp == nil { logPending = true }
+            return
+        }
+        logStamp = stamp; logPending = false
+        requests = Requests(events: read.events, latest: read.latest)
+        logStart = read.start; logDamaged = read.damaged; logUnreadable = read.unreadable
     }
 
     private func stands(_ sheet: Sheet) -> Bool {

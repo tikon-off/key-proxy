@@ -59,3 +59,36 @@ struct Count {
         }
     }
 }
+
+/// A line of History's list: a request, or the day the following ones belong to.
+enum Line: Identifiable {
+    case day(Date), request(Event)
+    var id: Int { switch self { case let .day(day): -Int(day.timeIntervalSince1970); case let .request(event): event.id } }
+
+    /// Over more than one day, each day is named before its requests.
+    static func list(_ events: [Event], _ period: Period, _ calendar: Calendar) -> [Line] {
+        if period == .today { return events.map(Line.request) }
+        var lines: [Line] = [], day = Date.distantFuture
+        lines.reserveCapacity(events.count + period.rawValue)
+        for event in events {
+            if event.time < day { day = calendar.startOfDay(for: event.time); lines.append(.day(day)) }
+            lines.append(.request(event))
+        }
+        return lines
+    }
+}
+
+/// What the History page shows, worked out once for each log and choice: a full log has 58,000 requests.
+struct Shown {
+    struct Of: Equatable {
+        var version: Int, period: Period, today: Date, key: String?, program: String?, refusedOnly: Bool
+    }
+    var of: Of, since: Date, count: Count, lines: [Line]
+
+    init(_ events: [Event], _ of: Of, calendar: Calendar) {
+        self.of = of
+        since = of.period.start(now: of.today, calendar: calendar)
+        count = Count(events, since: since, key: of.key, program: of.program)
+        lines = Line.list(of.refusedOnly ? count.requests.filter(\.isRefusal) : count.requests, of.period, calendar)
+    }
+}

@@ -119,7 +119,7 @@ draw("KeyOpen-error") { $0.expandedKey = "brave"; $0.error = "The password was n
 draw("Keys-many") { manyKeys($0) }
 draw("Keys-many-last-open") { manyKeys($0); $0.expandedKey = "github" }
 draw("Keys-long-names") { longNames($0) }
-draw("Keys-history-cut") { $0.logTrimmed = true; $0.logStart = at(9, 0).addingTimeInterval(-9 * 86400); $0.history.removeAll { ["omlx", "brave"].contains($0.service) }; $0.expandedKey = "omlx" }
+draw("Keys-history-cut") { $0.logStart = at(9, 0).addingTimeInterval(-9 * 86400); $0.history.removeAll { ["omlx", "brave"].contains($0.service) }; $0.expandedKey = "omlx" }
 draw("Empty") { $0.services = []; $0.history = []; $0.agents = [] }
 draw("Stopped") { $0.health = Health(running: false); $0.stopped = at(14, 31) }
 draw("Stopped-reason") { $0.health = Health(running: false, reason: "Its port is taken by the program “python3”: quit it."); $0.stopped = at(14, 31) }
@@ -176,7 +176,7 @@ draw("History-nothing-chosen-has") { $0.page = .history; $0.pickedProgram = "kea
 draw("History-caught-and-closed") { m in m.history[0].caught = true; m.history[1].caught = true; m.history[1].ownSignIn = true; m.history[2].refused = "closed_for_agent"; m.page = .history }
 draw("History-week") { earlier($0, [1, 2, 6]); $0.history.removeFirst(132); $0.period = .week; $0.page = .history }
 draw("History-since") { m in
-    m.period = .month; m.logStart = at(9, 0).addingTimeInterval(-9 * 86400); m.logTrimmed = true; m.page = .history
+    m.period = .month; m.logStart = at(9, 0).addingTimeInterval(-9 * 86400); m.page = .history
 }
 draw("History-since-today") { $0.logStart = at(10, 12); $0.page = .history }
 draw("History-old-events") { m in
@@ -214,6 +214,7 @@ draw("History-many-last-chosen") { m in
 }
 draw("History-long-names") { longNames($0); $0.period = .week; $0.pickedKey = String(repeating: "w", count: 30); $0.page = .history }
 draw("History-none") { $0.history = []; $0.page = .history }
+draw("History-damaged") { $0.logDamaged = 3; $0.page = .history }
 draw("History-reading") { $0.history = []; $0.logPending = true; $0.page = .history }
 draw("History-unreadable") { $0.history = []; $0.logUnreadable = true; $0.page = .history }
 draw("Stopped-history") { $0.health = Health(running: false); $0.stopped = at(14, 31); $0.page = .history }
