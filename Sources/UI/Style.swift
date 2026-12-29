@@ -9,12 +9,14 @@ extension Color {
         }
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? color(dark) : color(light) })
     }
-    static let paper = pair(0xFFFFFF, 0x1C1C1E), side = pair(0xEDEFF3, 0x262629), card = pair(0xF5F5F7, 0x28282B)
+    static let paper = pair(0xFFFFFF, 0x1C1C1E), card = pair(0xF5F5F7, 0x28282B)
     static let sheetPaper = pair(0xFFFFFF, 0x1E1E21), pill = pair(0xE8E8E8, 0x3A3A3D), tile = pair(0xF0F0F0, 0x363639)
     static let ink = pair(0x1D1D1F, 0xF2F2F4), faint = pair(0x6A6A6F, 0xA0A0A6), line = pair(0xE3E3E6, 0x3A3A3E)
     static let blue = pair(0x0066DB, 0x0A6FE0), blueInk = pair(0x005BC4, 0x5EA8FF), blueSoft = pair(0xDFEAFA, 0x14365E)
     static let red = pair(0xB8261C, 0xC23328), redInk = pair(0xB8261C, 0xFF7A70), redSoft = pair(0xFDECEA, 0x45211F)
-    static let green = pair(0x1F8A3B, 0x30B455), amber = pair(0xD9861C, 0xE09A35), amberSoft = pair(0xF5E1C5, 0x4C3A20)
+    static let green = pair(0x1F8A3B, 0x30B455), amber = pair(0xD9861C, 0xE09A35), amberInk = pair(0x8F4B00, 0xFFB757)
+    static let off = pair(0xC9C9CF, 0x56565B)    // the track of a switch that is off
+    static let seg = pair(0xFFFFFF, 0x58585D)    // the chosen one of a row of choices
 }
 
 /// The key drawn by hand: Apple's symbols may not be used in an app's own icon.
@@ -84,6 +86,25 @@ extension EnvironmentValues {
     @Entry var isCovered = false
 }
 
+/// A switch drawn by us: it shows the state and nothing else, so a click that has yet to ask the owner leaves it
+/// as it was, and it keeps its colour in a window behind others. VoiceOver and the tests see an ordinary switch.
+struct Switch: View {
+    let label: String, on: Bool, id: String
+    let set: (Bool) -> Void
+
+    var body: some View {
+        Button { set(!on) } label: {
+            Capsule().fill(on ? Color.blue : .off).frame(width: 42, height: 24)
+                .overlay(alignment: on ? .trailing : .leading) {
+                    Capsule().fill(.white).frame(width: 24, height: 20).shadow(color: .black.opacity(0.25), radius: 1.5, y: 1).padding(2)
+                }.contentShape(Capsule()).contentShape(.focusEffect, Capsule())
+        }.buttonStyle(Bare())
+            .accessibilityRepresentation {
+                Toggle(label, isOn: Binding { on } set: { set($0) }).toggleStyle(.switch).accessibilityIdentifier(id)
+            }
+    }
+}
+
 struct Field: ViewModifier {
     let whole: String?
     @Environment(\.isEnabled) private var enabled
@@ -125,8 +146,15 @@ enum Words {
         let f = DateFormatter(); f.locale = locale; f.dateFormat = format
         return f.string(from: date)
     }
-    static func minutes(_ n: Int) -> String {
-        n == 1 ? "1 minute" : "\(n) minutes"
+    /// How long a key that is on stays so, as its row says it. `limited`: it is counting down.
+    static func stays(until end: Int, now: Date) -> (text: String, limited: Bool) {
+        if end >= forever { return (String(localized: "Until switched off"), false) }
+        let left = Double(end) - now.timeIntervalSince1970
+        func whole(_ unit: Double) -> Int { max(1, Int((left / unit).rounded(.up))) }
+        if whole(60) < 60 { return (String(localized: "\(whole(60)) min left"), true) }
+        if left < 2 * 86400 { return (String(localized: "\(whole(3600)) h left"), true) }
+        if left <= 14 * 86400 { return (String(localized: "\(whole(86400)) days left"), true) }
+        return (String(localized: "Until \(date(Date(timeIntervalSince1970: Double(end)), "MMM d"))"), false)
     }
     static func day(_ date: Date, now: Date) -> String {
         let calendar = Calendar.current, day = Words.date(date, "MMMM d")

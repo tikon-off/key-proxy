@@ -99,7 +99,7 @@ The types are `no_key`, `switched_off`, `path_not_allowed`, `caller_not_allowed`
 
 Each agent needs the local address and a word in place of the key. Key Proxy puts the real key in.
 
-Get the word on the **Agents** page of the window: press **Add Agent** and pick the program. It is given the name of a New Zealand bird, such as `kea`, which you may change; the page shows the lines below with it filled in. History then says which agent asked, and each service with a key can be closed to one agent and left open to others. None of this asks for your password: a word only names an agent, and grants nothing a program has without one. Any other word, `none` included, still works; such requests show as "unnamed" and get whatever the service allows. The word is recognised as a Bearer token, in `X-Api-Key` or in `X-Subscription-Token`.
+Get the word on the **Programs** page of the window: press **+** and pick the program. It is offered the name of a New Zealand bird, such as `kea`, which you may change before adding it or later; the window then shows the lines below with it filled in. History then says which agent asked, and each service with a key can be closed to one agent and left open to others. None of this asks for your password: a word only names an agent, and grants nothing a program has without one. Any other word, `none` included, still works; such requests show as "unnamed" and get whatever the service allows. The word is recognised as a Bearer token, in `X-Api-Key` or in `X-Subscription-Token`.
 
 Claude Code:
 
@@ -107,7 +107,7 @@ Claude Code:
 ANTHROPIC_BASE_URL=http://127.0.0.1:8091/anthropic ANTHROPIC_AUTH_TOKEN=kea claude
 ```
 
-Claude Code also works through the other services that speak Anthropic's format, such as DeepSeek and Kimi: use the address the service's page shows "for Claude Code".
+Claude Code also works through the other services that speak Anthropic's format, such as DeepSeek and Kimi: use the address shown "for Claude Code" when you open the key.
 
 Codex reads the address only from its settings, not from `OPENAI_BASE_URL`. Add this line to `~/.codex/config.toml`:
 
@@ -137,7 +137,7 @@ Some programs let you type a key but not an address. For such a program, open **
 
 It works like this: the name of that one host leads to this Mac (a file in `/etc/resolver` and a small name service of Key Proxy), Key Proxy answers on port 443 of this Mac, and it shows a certificate from an authority made for that host alone. That authority can vouch for the name and its subdomains, for no other name and no IP address. Questions about subdomains go on to your usual name server, so they work as before. A service can be caught if it has a key, is not a model on this Mac, has no port in its address, and no other service already catches that host.
 
-**Trust the certificate once.** Press **Trust…** on the Interception page; macOS asks in its own window. Apps that use macOS's own checks need nothing more. Programs on Node or Python keep certificate lists of their own; put these lines where they are started, for example in your shell profile:
+**Trust the certificate once.** Right after you turn catching on, macOS asks in its own window; if you close it, press **Trust…** on the Interception page later. Apps that use macOS's own checks need nothing more. Programs on Node or Python keep certificate lists of their own; put these lines where they are started, for example in your shell profile:
 
 ```sh
 export NODE_EXTRA_CA_CERTS=/Library/KeyProxy/certificates.pem

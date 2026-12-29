@@ -5,8 +5,8 @@ import Shared
 @MainActor @Observable
 public final class Model {
     public struct Span: Equatable { public var start: Date, end: Int }
-    public enum Page: Equatable { case service(String), history, interception, agents }
-    public enum Sheet: Equatable { case add(Draft), replace(String), delete(String), note(title: String, text: String), addAgent, renameAgent(String), deleteAgent(String) }
+    public enum Page: Equatable { case keys, history, interception, programs, about }
+    public enum Sheet: Equatable { case add(Draft), replace(String), delete(String), note(title: String, text: String), addAgent(String), programReady(String), renameAgent(String), deleteAgent(String) }
 
     public var services: [Service] = []
     public var agents: [Agent] = []
@@ -15,7 +15,9 @@ public final class Model {
     public var health = Health(running: true)
     public var stopped: Date?            // seen by us, so it can be missing
     public var now = Date()
-    public var page: Page = .service("")     // no such service: the page for an empty list
+    public var page: Page = .keys
+    public var expandedKey: String?      // at most one row of a list is open
+    public var expandedProgram: String?
     public var sheet: Sheet?
     public var onlyRefusals = false
     public var busy = false
@@ -42,16 +44,15 @@ public final class Model {
     public func action(_ event: Event) -> String { event.action((service(event.service) ?? event.service.flatMap(known))?.sort ?? .other) }
     public func title(_ id: String?) -> String { services.first { $0.id == id }?.title ?? id.flatMap(known)?.title ?? id ?? "—" }
 
-    /// Minutes left, rounded up; nil when there is no limit.
-    public func minutesLeft(_ id: String) -> Int? {
-        guard let end = spans[id]?.end, end < forever else { return nil }
-        return max(0, Int((Double(end) - now.timeIntervalSince1970) / 60 + 0.999))
+    /// What stands under "Last request": the time of the latest one, or of a refusal by the rule of the mark.
+    func lastRequest(where mine: (Event) -> Bool) -> (text: String, refused: Bool) {
+        let events = history.filter(mine)
+        func when(_ time: Date) -> String { Words.date(time, Calendar.current.isDate(time, inSameDayAs: now) ? "HH:mm" : "MMM d") }
+        if let judged = events.first(where: { !$0.ownSignIn }), judged.isRefusal { return (String(localized: "Refused \(when(judged.time))"), true) }
+        return (events.first.map { when($0.time) } ?? String(localized: "Not yet"), false)
     }
-    public func partLeft(_ id: String) -> Double {
-        guard let span = spans[id] else { return 0 }
-        let whole = Double(span.end) - span.start.timeIntervalSince1970
-        return whole > 0 ? min(1, max(0, (Double(span.end) - now.timeIntervalSince1970) / whole)) : 0
-    }
+    /// Set to be on, whether or not Key Proxy runs now.
+    func isSet(_ id: String) -> Bool { (spans[id]?.end ?? 0) > Int(now.timeIntervalSince1970) }
 
     /// A service carries the mark while its latest request with our key is a refusal: a subscription's own sign-in is not ours.
     public func isMarked(_ id: String) -> Bool { history.first { $0.service == id && !$0.ownSignIn }?.isRefusal ?? false }
@@ -84,7 +85,8 @@ public final class Model {
         if read != spans { spans = read }
         let stamp = ["log", Place.log].map { (try? files.attributesOfItem(atPath: "\(dir)/\($0)"))?[.modificationDate] as? Date }
         if stamp != logStamp { logStamp = stamp; history = readHistory(dir: dir) }
-        if case let .service(id) = page, !services.contains(where: { $0.id == id }) { selectFirst() }
+        if let id = expandedKey, !services.contains(where: { $0.id == id }) { expandedKey = nil }
+        if let word = expandedProgram, !agents.contains(where: { $0.word == word }) { expandedProgram = nil }
         if page == .interception && helper != nil { readTrust() }    // pictures of the window set their own
     }
 
@@ -105,17 +107,18 @@ public final class Model {
         if new != health { health = new }
     }
 
-    /// The window opens on the service that refused.
+    /// The window opens on the key that refused.
     public func opened() {
         refresh()
-        if let id = unseen?.service { page = .service(id); sheet = nil }
+        if let id = unseen?.service { openKey(id); sheet = nil }
         markSeen()
     }
     public func markSeen() {
         seen = history.first?.time ?? seen
         UserDefaults.standard.set(seen, forKey: "seen")
     }
-    public func selectFirst() { page = services.first.map { .service($0.id) } ?? .service("") }
+    public func openKey(_ id: String) { page = .keys; expandedKey = id; error = nil }
+    public func go(_ page: Page) { self.page = page; error = nil; refresh() }
 
     // MARK: changing
 
@@ -152,11 +155,36 @@ public final class Model {
         for window in NSApp?.windows ?? [] { window.makeFirstResponder(nil) }
         NSApp?.yieldActivation(toApplicationWithBundleIdentifier: "com.apple.SecurityAgent")
         let answer = await work()
-        asked?.orderFrontRegardless()    // macOS brings back another program, not ours
-        NSApp?.activate(ignoringOtherApps: true)
+        await comeBack(asked)
         busy = false
         refresh()
         return answer
+    }
+
+    /// macOS brings back another program, not ours, and does so after the answer has reached us: a window ordered
+    /// forward at once ends up behind that program, and with no Dock icon it looks closed. So wait until macOS's
+    /// dialog is gone, two seconds at most, come forward, and once more shortly after unless it is asking again.
+    private func comeBack(_ window: NSWindow?) async {
+        guard let app = NSApp else { return }
+        for _ in 0..<20 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.SecurityAgent" {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        func forward() {
+            window?.orderFrontRegardless()
+            app.activate(ignoringOtherApps: true)
+        }
+        forward()
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !busy { forward() }
+        }
+    }
+
+    /// Catching needs the certificate to be trusted, and the owner, left to find "Trust…", forgets: so macOS
+    /// asks right after.
+    func intercept(_ id: String) async {
+        guard await make(.intercept(id: id)) != nil, let host = service(id)?.host, !Trust.isTrusted(host, dir: dir) else { return }
+        await trust(host)
     }
 
     public func trust(_ host: String) async {

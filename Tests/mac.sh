@@ -190,7 +190,7 @@ part_stranger() {
     has "another program is refused" "$(/tmp/client add brave stolen-key-0000 0)" "helper did not answer"
     has "nor may it switch off" "$(/tmp/client off openai)" refused
     has "OpenAI is still on" "$(get /openai/v1/models)" 200
-    press off; sleep 1
+    press access-openai; sleep 1
     screencapture -x out/shots/window-off.png
     has "the helper does it for the window" "$(get /openai/v1/models)" switched_off
     has "and is the same process" "[$(pgrep -f "^$D/helper\$")]" "[${helper:-none}]"
@@ -322,9 +322,14 @@ part_agents() {
     has "it goes through" "$(as $b /openai/v1/models)" 200
     echo "== what the helper refuses"
     has "a word that would change the configuration" "$("$APP" agent-rename $a 'x) respond')" "error: Word"
-    has "another agent's word" "$("$APP" agent-rename $a $b)" "Another agent has this word"
+    has "another agent's word" "$("$APP" agent-rename $a $b)" "Another program has this word"
     has "a service that is not there" "$("$APP" agent-close $a nobody)" "no such service"
     cp .build/debug/TestClient /tmp/client; codesign -f -s - -o runtime /tmp/client 2>/dev/null
+    has "a new one with a word of its own" "$("$APP" agent-add Codex my-codex openai)" "done my-codex"
+    has "what it was added without is closed" "$(as my-codex /openai/v1/models)" closed_for_agent
+    has "a taken word is refused" "$("$APP" agent-add Codex my-codex)" "Another program has this word"
+    has "nor one for a service that is not there" "$("$APP" agent-add Codex other nobody)" "no such service"
+    has "it goes again" "$("$APP" agent-delete my-codex)" done
     has "another program is refused" "$(/tmp/client agent-add x)" "helper did not answer"
     echo "== rename, delete of a service, update"
     has "close before renaming" "$("$APP" agent-close $a openai)" done
@@ -348,7 +353,7 @@ part_window() {    # the places are those of the pictures the Render tool draws,
     local ui='tell application "System Events" to tell process "Key Proxy"' icon
     icon=$(osascript -e "$ui to get position of menu bar item 1 of menu bar 2" | tr -d ' ')
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2; screencapture -x out/shots/window-empty.png
-    has "a click on the icon opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 608"
+    has "a click on the icon opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 680"
     has "in front of the others" "$(front)" "Key Proxy"    # System Events passes over a program without a menu
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 1.5; has "a second click closes it" "$(windows)" "=0"
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 1.5; open -a Terminal; sleep 1.5
@@ -400,7 +405,7 @@ part_window() {    # the places are those of the pictures the Render tool draws,
     install_package | tail -1
     has "a second installation keeps the key" "$(get /openai/v1/models)" 200
     osascript -e "$ui to click button 1 of window 1" >/dev/null 2>&1; sleep 3; /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2
-    has "and the icon still opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 608"
+    has "and the icon still opens the window" "$(osascript -e "$ui to get size of window 1" 2>&1)" "890, 680"
     part_stranger
 }
 
@@ -546,7 +551,7 @@ part_trust() {
     icon=$(osascript -e "$ui to get position of menu bar item 1 of menu bar 2" | tr -d ' ')
     /tmp/keys click $(( ${icon%,*} + 10 )) 14; sleep 2
     fails "not trusted before" security verify-cert -q -c $cert -p ssl -s api.tavily.com
-    press caught; sleep 2; screencapture -x out/shots/trust-page.png
+    press tab-interception; sleep 2; screencapture -x out/shots/trust-page.png
     has "the page offers trust" "$(pressable)" "|trust-api.tavily.com|"
     press trust-api.tavily.com
     for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/trust-dialog.png

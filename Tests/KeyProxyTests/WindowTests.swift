@@ -125,3 +125,35 @@ import Testing
     #expect(old.ours?.id == "kimi-api-china" && added.ours?.id == "kimi-api-china" && !added.isElsewhere)
     #expect(known("kimi-code-kitay")?.id == "kimi-code-china" && known("kimi-api-china")?.id == "kimi-api-china")
 }
+
+@Test func theRowSaysHowLongAKeyStaysOn() {
+    let now = Date(timeIntervalSince1970: 1_798_000_000)
+    func text(_ seconds: Int) -> String { Words.stays(until: 1_798_000_000 + seconds, now: now).text }
+    #expect(text(30) == "1 min left" && text(42 * 60) == "42 min left" && text(3600) == "1 h left" && text(5 * 3600) == "5 h left")
+    #expect(text(2 * 86400 - 3600) == "47 h left" && text(2 * 86400) == "2 days left" && text(6 * 86400 - 600) == "6 days left")
+    #expect(text(14 * 86400) == "14 days left" && text(15 * 86400).hasPrefix("Until ") && Words.stays(until: forever, now: now).text == "Until switched off")
+    #expect(Words.stays(until: 1_798_000_060, now: now).limited && !Words.stays(until: forever, now: now).limited)
+}
+
+@Test @MainActor func theListSaysWhenTheLastRequestCame() {
+    let model = Model(dir: "/nowhere", helper: nil)
+    model.now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 14, minute: 30))!
+    func event(_ ago: Double, _ status: Int = 200) -> Event { Event(time: model.now.addingTimeInterval(-ago), service: "brave", path: "/brave/x", status: status) }
+    func last() -> (text: String, refused: Bool) { model.lastRequest { $0.service == "brave" } }
+    #expect(last() == ("Not yet", false))
+    model.history = [event(86400)]
+    #expect(last() == ("Dec 25", false))
+    model.history.insert(event(60, 429), at: 0)
+    #expect(last() == ("Refused 14:29", true))
+    var own = event(30); own.ownSignIn = true    // not our key: the refusal before it stands
+    model.history.insert(own, at: 0)
+    #expect(last() == ("Refused 14:29", true))
+}
+
+@Test @MainActor func theWindowOpensTheKeyThatRefused() {
+    let model = Model(dir: "/nowhere", helper: nil)
+    model.openKey("brave")
+    #expect(model.page == .keys && model.expandedKey == "brave")
+    model.go(.about)    // nothing there to open: the row is forgotten with its key
+    #expect(model.page == .about && model.expandedKey == nil)
+}
