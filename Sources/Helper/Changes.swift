@@ -158,10 +158,16 @@ final class Changes {
     }
 
     /// Returns whether the service itself accepted the new key.
-    private func make(_ change: Change, _ services: [Service], calendar: Calendar) throws -> Bool {
+    func make(_ change: Change, _ services: [Service], calendar: Calendar) throws -> Bool {
+        // The password window may have stood open past midnight: a day that has ended is not switched on.
+        func end(_ term: Term) throws -> Int {
+            let now = Date(), end = term.end(from: now, calendar: calendar)
+            if end <= Int(now.timeIntervalSince1970) { throw Failure("That day has already ended. Choose the term again.") }
+            return end
+        }
         switch change {
         case let .switchOn(id, term):
-            try store.setEnd(term.end(from: Date(), calendar: calendar), for: id)
+            try store.setEnd(end(term), for: id)
             return false
 
         case let .intercept(id):
@@ -169,11 +175,12 @@ final class Changes {
             return false
 
         case .add(var service, let key, let term):
+            _ = try end(term)    // before the key goes anywhere
             let checked = try accept(key, for: service, among: services)
             service.last4 = key.isEmpty ? nil : Rules.last4(of: key); service.added = Date()
             do {
                 if !key.isEmpty { try store.setKey(key, for: service.id) }
-                try store.setEnd(term.end(from: Date(), calendar: calendar), for: service.id)
+                try store.setEnd(end(term), for: service.id)    // again: the check of the key takes a while
                 try store.save(services + [service])    // listed before Caddy uses it, so whatever stops the helper, the window shows it
                 try caddy.apply(services + [service])
             } catch {

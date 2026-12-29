@@ -59,13 +59,13 @@ private func unix(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
 @Test func thePasswordWindowNamesTheWholeTerm() {
     let service = Service(id: "firecrawl", title: "Firecrawl", host: "api.firecrawl.dev", paths: ["/v2/search"], last4: "9dRt")
     let said: [(Term, String)] = [(.quarter, "for 15 minutes"), (.hour, "for 1 hour"), (.day, "for 1 day"), (.week, "for 1 week"),
-        (.month, "for 1 month"), (.until(Day(2027, 1, 15)), "until January 15, 2027"), (.untilOff, "until switched off")]
+        (.month, "for 1 month"), (.until(Day(2027, 1, 15)), "through January 15, 2027"), (.untilOff, "until switched off")]
     for (term, words) in said {
         #expect(question(for: .switchOn(id: "firecrawl", term), among: [service], calendar: berlin)
             .hasPrefix("Switch on “Firecrawl” \(words).\n"))
     }
     #expect(question(for: .add(service, key: "fc-000000Ab12", .until(Day(2027, 3, 28))), among: [], calendar: berlin)
-        .hasPrefix("Add “Firecrawl” and switch it on until March 28, 2027.\n"))
+        .hasPrefix("Add “Firecrawl” and switch it on through March 28, 2027.\n"))
 }
 
 /// The fixed terms are written as the minutes they always were; a date is its three numbers and nothing else.
@@ -96,4 +96,18 @@ private func unix(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
     let calendar = Calendar.ofThisMac(), now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 14))!
     let chosen = Term.until(Day(2027, 1, 15)).end(from: now, calendar: calendar)
     #expect(Words.stays(until: chosen, now: now).text == "Until Jan 15")
+}
+
+/// Midnight may pass while the password window is open: then nothing is written and the key is not sent to be checked.
+@Test func aDayThatHasEndedIsNotSwitchedOn() throws {
+    let store = Store(dir: NSTemporaryDirectory() + "kp-" + UUID().uuidString), changes = Changes(store)
+    for name in ["private", "on"] { try FileManager.default.createDirectory(atPath: "\(store.dir)/\(name)", withIntermediateDirectories: true) }
+    let service = Service.model(id: "groq", title: "Groq", host: "api.groq.com", base: "/openai/v1")
+    let ended = Term.until(Day(2000, 1, 1))
+    for change in [Change.switchOn(id: "groq", ended), .add(service, key: "gsk_0000000Ab12", ended)] {
+        #expect { try changes.make(change, [service], calendar: berlin) } throws: {
+            ($0 as? Failure)?.text == "That day has already ended. Choose the term again."
+        }
+    }
+    #expect(!FileManager.default.fileExists(atPath: store.onFile("groq")) && !FileManager.default.fileExists(atPath: store.keyFile("groq")))
 }

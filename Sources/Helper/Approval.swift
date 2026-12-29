@@ -16,7 +16,7 @@ func question(for change: Change, among services: [Service], calendar: Calendar 
         case .until:    // the day is read back from the very time the file will hold
             let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX")
             format.calendar = calendar; format.timeZone = calendar.timeZone; format.dateFormat = "MMMM d, yyyy"
-            return "until " + format.string(from: Date(timeIntervalSince1970: Double(t.end(from: Date(), calendar: calendar) - 1)))
+            return "through " + format.string(from: Date(timeIntervalSince1970: Double(t.end(from: Date(), calendar: calendar) - 1)))
         }
     }
     func service(_ id: String) -> Service? { services.first { $0.id == id } }
