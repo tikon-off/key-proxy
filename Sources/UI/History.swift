@@ -87,7 +87,7 @@ public struct Refusal: Equatable {
             who = String(localized: "Refused by Key Proxy")
             switch refused {
             case "switched_off": (why, whatToDo, offersToOpen) = (String(localized: "\(title) is switched off."), String(localized: "Switch it on if the agent needs it."), true)
-            case "closed_for_agent": (why, whatToDo) = (String(localized: "\(title) is closed for \(event.agent ?? "this agent")."), String(localized: "Open it on the Agents page if the agent needs it."))
+            case "closed_for_agent": (why, whatToDo) = (String(localized: "\(title) is closed for \(event.agent ?? "this agent")."), String(localized: "Open it on the Programs page if the agent needs it."))
             case "no_key": (why, whatToDo) = (String(localized: "This service has no key."), String(localized: "Add a key if the agent needs it."))
             case "path_not_allowed": (why, whatToDo) = (String(localized: "This path of the service is not open."), String(localized: "The agent needs another path."))
             case "caller_not_allowed": (why, whatToDo) = (String(localized: "A web page asked, not an agent."), String(localized: "Nothing to do."))

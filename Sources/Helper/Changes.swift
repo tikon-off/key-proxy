@@ -51,15 +51,21 @@ final class Changes {
     func changed(_ agents: [Agent], _ asked: AgentChange, _ services: [Service]) throws -> ([Agent], String?) {
         var agents = agents
         func index(of word: String) throws -> Int {
-            guard let index = agents.firstIndex(where: { $0.word == word }) else { throw Failure("There is no such agent.") }
+            guard let index = agents.firstIndex(where: { $0.word == word }) else { throw Failure("There is no such program.") }
             return index
         }
         switch asked {
-        case let .add(program):
+        case let .add(program, given, closed):
             if let problem = Rules.problem(withProgram: program) { throw Failure(problem) }
-            if agents.count >= 200 { throw Failure("There are 200 agents already: delete one first.") }
-            let word = Rules.newWord(among: agents)
-            agents.append(Agent(word: word, program: program))
+            if agents.count >= 200 { throw Failure("There are 200 programs already: delete one first.") }
+            let word = given ?? Rules.newWord(among: agents)
+            if let problem = Rules.problem(withWord: word, among: agents) { throw Failure(problem) }
+            var shut: [String] = []
+            for id in closed {
+                guard services.contains(where: { $0.id == id }) else { throw Failure("There is no such service.") }
+                if !shut.contains(id) { shut.append(id) }
+            }
+            agents.append(Agent(word: word, program: program, closed: shut))
             return (agents, word)
         case let .rename(word, new):
             let index = try index(of: word)

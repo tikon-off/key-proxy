@@ -104,12 +104,12 @@ public enum Rules {
         fits(word, "[a-z0-9-]{2,32}") && word != "none" && word != "unnamed" && !word.hasPrefix("sk-")
     }
 
-    /// Why an agent cannot have this word, or nil. `agents`: all the others.
+    /// Why a program cannot have this word, or nil. `agents`: all the others.
     public static func problem(withWord word: String, among agents: [Agent]) -> String? {
         if !isWord(word) {
             return String(localized: "Word: 2 to 32 small Latin letters, digits and hyphens; not “none” or “unnamed”, and not like a key (sk-).")
         }
-        if agents.contains(where: { $0.word == word }) { return String(localized: "Another agent has this word.") }
+        if agents.contains(where: { $0.word == word }) { return String(localized: "Another program has this word.") }
         return nil
     }
 

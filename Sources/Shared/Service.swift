@@ -132,7 +132,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// The programs "Add Agent" knows the launch lines of; any other is typed.
+/// The programs "Add Program" knows the launch lines of; any other is typed.
 public let programs = ["Claude Code", "Codex", "opencode", "Cursor"]
 
 /// New words: New Zealand birds by their Maori names, written without macrons.
@@ -145,7 +145,8 @@ public let birds = """
 /// What the owner does to agents. None of it asks for the password: an unknown program passes as "unnamed" with
 /// everything a service allows, so no setting of an agent can grant more than a program has without one.
 public enum AgentChange: Codable, Sendable {
-    case add(program: String)    // the helper picks the word
+    /// `word`: nil leaves the choice to the helper. `closed`: the services it starts without.
+    case add(program: String, word: String? = nil, closed: [String] = [])
     case rename(String, to: String)
     case delete(String)
     case allow(String, service: String, Bool)    // false closes the service for the agent

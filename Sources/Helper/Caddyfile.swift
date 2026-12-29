@@ -256,7 +256,7 @@ private func block(_ s: Service, dir: String, caught: Bool = false, shut: [Strin
         text += """
         		@\(s.id)_closed vars {vars.kp_agent} \(shut.joined(separator: " "))
         		handle @\(s.id)_closed {
-        \(reply(403, "closed_for_agent", "\(s.id) is closed for {vars.kp_agent}.", "Open it for {vars.kp_agent} on the Agents page of the Key Proxy app."))
+        \(reply(403, "closed_for_agent", "\(s.id) is closed for {vars.kp_agent}.", "Open it for {vars.kp_agent} on the Programs page of the Key Proxy app."))
         		}
 
         """
