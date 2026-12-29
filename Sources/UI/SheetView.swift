@@ -275,7 +275,7 @@ private struct DeleteSheet: View {
             Group {
                 if service.isLocal {
                     Text("The model can no longer be reached through Key Proxy. The model's app itself stays as it is.")
-                    if service.last4 != nil { Text("The key is erased too. To remove only the key, click “Replace…” and leave the field empty.").foregroundStyle(Color.faint) }
+                    if service.last4 != nil { Text("The key is erased too. To remove only the key, click “Replace Key…” and leave the field empty.").foregroundStyle(Color.faint) }
                 } else {
                     Text("Agents lose access to the service at once. Key Proxy forgets the key. To give access back, paste it again or make a new one.")
                     Text("The key keeps working at the service. If it is no longer needed, delete it there too.").foregroundStyle(Color.faint)

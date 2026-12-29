@@ -103,6 +103,7 @@ draw("KeyOpen-error") { $0.expandedKey = "brave"; $0.error = "The password was n
 draw("Keys-many") { manyKeys($0) }
 draw("Keys-many-last-open") { manyKeys($0); $0.expandedKey = "github" }
 draw("Keys-long-names") { longNames($0) }
+draw("Keys-history-cut") { $0.historyCut = true; $0.history.removeAll { ["omlx", "brave"].contains($0.service) }; $0.expandedKey = "omlx" }
 draw("Empty") { $0.services = []; $0.history = []; $0.agents = [] }
 draw("Stopped") { $0.health = Health(running: false); $0.stopped = at(14, 31) }
 draw("Stopped-reason") { $0.health = Health(running: false, reason: "Its port is taken by the program “python3”: quit it."); $0.stopped = at(14, 31) }

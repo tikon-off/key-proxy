@@ -15,7 +15,8 @@ struct ListCard<Item: Identifiable, Row: View, Controls: View, Detail: View, Foo
     @FocusState private var inList: Bool
 
     var body: some View {
-        let chosen = choice ?? expanded ?? items.first?.id
+        // A choice can outlive its row: deleted, or a program renamed.
+        let chosen = choice.flatMap { id in items.contains { $0.id == id } ? id : nil } ?? expanded ?? items.first?.id
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 0) {
@@ -249,7 +250,7 @@ private struct KeyDetail: View {
 
     @ViewBuilder private var recent: some View {
         let events = model.history.filter { $0.service == service.id }.prefix(3)
-        if events.isEmpty { Text("No requests from agents yet").text(13, .regular, .faint).padding(.vertical, 6) }
+        if events.isEmpty { Text(model.historyCut ? "None among the latest requests" : "No requests from agents yet").text(13, .regular, .faint).padding(.vertical, 6) }
         ForEach(events) { event in
             let refusal = model.refusal(event)
             HStack(alignment: .top, spacing: 16) {

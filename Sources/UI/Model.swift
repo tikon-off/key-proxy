@@ -12,6 +12,7 @@ public final class Model {
     public var agents: [Agent] = []
     public var spans: [String: Span] = [:]
     public var history: [Event] = []
+    var historyCut = false               // older requests were left out of `history`
     public var health = Health(running: true)
     public var stopped: Date?            // seen by us, so it can be missing
     public var now = Date()
@@ -31,6 +32,7 @@ public final class Model {
     private let helper: HelperClient?
     private let dir: String
     private var logStamp: [Date?] = []
+    @ObservationIgnored weak var window: NSWindow?    // our one window, to bring back after macOS's dialog
 
     public init(dir: String = Place.dir, helper: HelperClient? = HelperClient()) {
         self.dir = dir; self.helper = helper
@@ -49,7 +51,7 @@ public final class Model {
         let events = history.filter(mine)
         func when(_ time: Date) -> String { Words.date(time, Calendar.current.isDate(time, inSameDayAs: now) ? "HH:mm" : "MMM d") }
         if let judged = events.first(where: { !$0.ownSignIn }), judged.isRefusal { return (String(localized: "Refused \(when(judged.time))"), true) }
-        return (events.first.map { when($0.time) } ?? String(localized: "Not yet"), false)
+        return (events.first.map { when($0.time) } ?? (historyCut ? "—" : String(localized: "Not yet")), false)
     }
     /// Set to be on, whether or not Key Proxy runs now.
     func isSet(_ id: String) -> Bool { (spans[id]?.end ?? 0) > Int(now.timeIntervalSince1970) }
@@ -84,10 +86,20 @@ public final class Model {
         }
         if read != spans { spans = read }
         let stamp = ["log", Place.log].map { (try? files.attributesOfItem(atPath: "\(dir)/\($0)"))?[.modificationDate] as? Date }
-        if stamp != logStamp { logStamp = stamp; history = readHistory(dir: dir) }
+        if stamp != logStamp { logStamp = stamp; (history, historyCut) = readHistory(dir: dir) }
         if let id = expandedKey, !services.contains(where: { $0.id == id }) { expandedKey = nil }
         if let word = expandedProgram, !agents.contains(where: { $0.word == word }) { expandedProgram = nil }
+        // A sheet about what is gone would cover the window and show nothing. While busy, the sheet's own change runs.
+        if !busy, let sheet, !stands(sheet) { self.sheet = nil }
         if page == .interception && helper != nil { readTrust() }    // pictures of the window set their own
+    }
+
+    private func stands(_ sheet: Sheet) -> Bool {
+        switch sheet {
+        case let .replace(id), let .delete(id): service(id) != nil
+        case let .programReady(word), let .renameAgent(word), let .deleteAgent(word): agents.contains { $0.word == word }
+        case .add, .addAgent, .note: true
+        }
     }
 
     private func readTrust() {
@@ -131,7 +143,6 @@ public final class Model {
         guard let helper, !busy else { return nil }
         let answer = await whileMacOSAsks { await helper.change(change) }
         error = answer.error
-        if case .intercept = change { await checkHealth() }
         return answer.error == nil && !answer.cancelled ? answer : nil
     }
 
@@ -143,36 +154,50 @@ public final class Model {
         let answer = await helper.agent(change)
         busy = false
         refresh()
-        error = answer.error
-        return answer.error == nil
+        error = answer.error ?? Self.lost(change, answer)
+        return error == nil
+    }
+
+    /// A helper that does not know of a chosen word picks its own and closes nothing: that must not pass for done.
+    static func lost(_ change: AgentChange, _ answer: Answer) -> String? {
+        guard case let .add(_, word?, _) = change, answer.word != word else { return nil }
+        return String(localized: "Key Proxy's helper did not take this word, or what is closed to it. Look at the list of programs.")
     }
 
     /// Around anything for which macOS shows its own dialog.
     private func whileMacOSAsks<T: Sendable>(_ work: () async -> T) async -> T {
         busy = true; error = nil
-        // Or the window of macOS would open without the keyboard, and the password would be typed into ours.
-        let asked = NSApp?.keyWindow.map { $0.sheetParent ?? $0 }
-        for window in NSApp?.windows ?? [] { window.makeFirstResponder(nil) }
-        NSApp?.yieldActivation(toApplicationWithBundleIdentifier: "com.apple.SecurityAgent")
-        let answer = await work()
-        await comeBack(asked)
+        let answer = await asking(work)
         busy = false
         refresh()
         return answer
     }
 
+    /// The part of it that leaves `busy` alone, for two dialogs in a row.
+    private func asking<T: Sendable>(_ work: () async -> T) async -> T {
+        // Or the window of macOS would open without the keyboard, and the password would be typed into ours.
+        for window in NSApp?.windows ?? [] { window.makeFirstResponder(nil) }
+        NSApp?.yieldActivation(toApplicationWithBundleIdentifier: "com.apple.SecurityAgent")
+        var shown = false    // a change refused before macOS asked anything moves no window
+        let watch = Task {
+            while !Task.isCancelled {
+                if Self.macOSIsAsking { shown = true }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        let answer = await work()
+        watch.cancel()
+        if shown || Self.macOSIsAsking { await comeBack() }
+        return answer
+    }
+
+    private static var macOSIsAsking: Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.SecurityAgent" }
+
     /// macOS brings back another program, not ours, and does so after the answer has reached us: a window ordered
     /// forward at once ends up behind that program, and with no Dock icon it looks closed. So wait until macOS's
     /// dialog is gone, two seconds at most, come forward, and once more shortly after unless it is asking again.
-    private func comeBack(_ window: NSWindow?) async {
-        guard let app = NSApp else { return }
-        for _ in 0..<20 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.SecurityAgent" {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        func forward() {
-            window?.orderFrontRegardless()
-            app.activate(ignoringOtherApps: true)
-        }
+    private func comeBack() async {
+        for _ in 0..<20 where Self.macOSIsAsking { try? await Task.sleep(for: .milliseconds(100)) }
         forward()
         Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -180,11 +205,29 @@ public final class Model {
         }
     }
 
+    /// Never a window the owner has closed meanwhile.
+    private func forward() {
+        guard let window, window.isVisible else { return }
+        window.orderFrontRegardless()
+        NSApp?.activate(ignoringOtherApps: true)
+    }
+
     /// Catching needs the certificate to be trusted, and the owner, left to find "Trust…", forgets: so macOS
-    /// asks right after.
+    /// asks right after. Busy from the first dialog to the end of the second, so nothing gets in between.
     func intercept(_ id: String) async {
-        guard await make(.intercept(id: id)) != nil, let host = service(id)?.host, !Trust.isTrusted(host, dir: dir) else { return }
-        await trust(host)
+        guard let helper, !busy else { return }
+        busy = true; error = nil
+        let answer = await asking { await helper.change(.intercept(id: id)) }
+        error = answer.error
+        show(await helper.health())
+        refresh()
+        if answer.error == nil, !answer.cancelled, let service = service(id), service.intercepts == true,    // still so
+           !Trust.isTrusted(service.host, dir: dir) {
+            let host = service.host, dir = dir
+            error = await asking { await Task.detached { Trust.add(host, dir: dir) }.value }
+        }
+        busy = false
+        refresh()
     }
 
     public func trust(_ host: String) async {

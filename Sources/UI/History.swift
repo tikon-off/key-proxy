@@ -118,18 +118,20 @@ public struct Refusal: Equatable {
     }
 }
 
-/// The newest events first, from the end of the log and of the part put away before it.
-func readHistory(dir: String) -> [Event] {
+/// The newest events first, from the end of the log and of the part put away before it. `cut`: there are more
+/// than were read, so what is not found here may still have happened.
+func readHistory(dir: String) -> (events: [Event], cut: Bool) {
     let folder = "\(dir)/log"
     let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".log") }
-    let older = names.filter { $0 != "key-proxy.log" }.max()
-    var events: [Event] = []
-    for name in [older, "key-proxy.log"].compactMap({ $0 }) {
+    let older = names.filter { $0 != "key-proxy.log" }
+    var events: [Event] = [], cut = older.count > 1
+    for name in [older.max(), "key-proxy.log"].compactMap({ $0 }) {
         guard let file = FileHandle(forReadingAtPath: "\(folder)/\(name)") else { continue }
         let size = (try? file.seekToEnd()) ?? 0
+        if size > 1_000_000 { cut = true }
         try? file.seek(toOffset: size > 1_000_000 ? size - 1_000_000 : 0)
         let text = String(decoding: (try? file.readToEnd()) ?? Data(), as: UTF8.self)
         events += text.split(separator: "\n").compactMap(Event.init(line:))
     }
-    return events.suffix(500).enumerated().map { var event = $1; event.id = $0; return event }.reversed()
+    return (events.suffix(500).enumerated().map { var event = $1; event.id = $0; return event }.reversed(), cut || events.count > 500)
 }

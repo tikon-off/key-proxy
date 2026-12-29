@@ -150,10 +150,66 @@ import Testing
     #expect(last() == ("Refused 14:29", true))
 }
 
-@Test @MainActor func theWindowOpensTheKeyThatRefused() {
-    let model = Model(dir: "/nowhere", helper: nil)
-    model.openKey("brave")
-    #expect(model.page == .keys && model.expandedKey == "brave")
-    model.go(.about)    // nothing there to open: the row is forgotten with its key
+/// A folder as the window reads it.
+private func written(_ services: [Service], _ agents: [Agent] = [], log: [String] = []) throws -> String {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kp-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: "\(dir)/log", withIntermediateDirectories: true)
+    try JSONEncoder().encode(services).write(to: URL(fileURLWithPath: "\(dir)/\(Place.services)"))
+    try JSONEncoder().encode(agents).write(to: URL(fileURLWithPath: "\(dir)/\(Place.agents)"))
+    try log.joined(separator: "\n").write(toFile: "\(dir)/\(Place.log)", atomically: true, encoding: .utf8)
+    return dir
+}
+private func line(_ service: String, _ status: Int) -> String {
+    #"{"ts":"2026-12-26T14:20:05.123+0000","status":\#(status),"service":"\#(service)","path":"/\#(service)/x"}"#
+}
+
+@Test @MainActor func theWindowOpensTheKeyThatRefused() throws {
+    let model = Model(dir: try written([known("brave")!, known("tavily")!], log: [line("tavily", 429), line("brave", 200)]), helper: nil)
+    model.seen = Date(timeIntervalSince1970: 0)
+    model.page = .about; model.sheet = .add(Draft())
+    model.opened()
+    #expect(model.page == .keys && model.expandedKey == "tavily" && model.sheet == nil)
+    model.page = .about; model.expandedKey = nil
+    model.opened()    // seen now: the window stays where it was
     #expect(model.page == .about && model.expandedKey == nil)
+}
+
+@Test @MainActor func whatIsDeletedIsNeitherOpenNorUnderASheet() throws {
+    let services = [known("brave")!, known("tavily")!], agents = [Agent(word: "kea", program: "x"), Agent(word: "tui", program: "x")]
+    let dir = try written(services, agents), model = Model(dir: dir, helper: nil)
+    model.refresh()
+    model.expandedKey = "brave"; model.expandedProgram = "kea"
+    let about: [Model.Sheet] = [.replace("brave"), .delete("brave"), .renameAgent("kea"), .deleteAgent("kea"), .programReady("kea")]
+    for sheet in about { model.sheet = sheet; model.refresh(); #expect(model.sheet == sheet) }
+    try JSONEncoder().encode([services[1]]).write(to: URL(fileURLWithPath: "\(dir)/\(Place.services)"))
+    try JSONEncoder().encode([agents[1]]).write(to: URL(fileURLWithPath: "\(dir)/\(Place.agents)"))
+    model.busy = true; model.sheet = about[0]; model.refresh()    // its own change still runs
+    #expect(model.sheet == about[0] && model.expandedKey == nil && model.expandedProgram == nil)
+    model.busy = false
+    for sheet in about { model.sheet = sheet; model.refresh(); #expect(model.sheet == nil, "\(sheet)") }
+}
+
+@Test @MainActor func aCutHistoryDoesNotSayThereWasNoRequest() throws {
+    let short = try written([], log: [line("tavily", 200)])
+    #expect(!readHistory(dir: short).cut)
+    let long = try written([], log: Array(repeating: line("tavily", 200), count: 501))
+    #expect(readHistory(dir: long).cut && readHistory(dir: long).events.count == 500)
+    let model = Model(dir: long, helper: nil)
+    model.refresh()
+    #expect(model.lastRequest { $0.service == "brave" }.text == "—")
+    for name in ["key-proxy-1.log", "key-proxy-2.log"] { try "".write(toFile: "\(short)/log/\(name)", atomically: true, encoding: .utf8) }
+    #expect(readHistory(dir: short).cut)    // only one of the older parts is read
+}
+
+@Test @MainActor func aProgramsRowSaysHowManyKeysItCanUse() {
+    func keyed(_ id: String) -> Service { var service = known(id)!; service.last4 = "1111"; return service }
+    let agent = Agent(word: "kea", program: "x", closed: ["brave", "exa"]), two = [keyed("brave"), keyed("tavily")]
+    #expect(AgentsPage.count(agent, two) == "1 of 2 keys" && AgentsPage.count(agent, [keyed("tavily"), keyed("github")]) == "All 2 keys")
+    #expect(AgentsPage.count(agent, [keyed("brave")]) == "0 of 1 key" && AgentsPage.count(agent, []) == "No keys yet")
+}
+
+@Test @MainActor func aWordTheHelperDidNotTakeIsAnError() {
+    let asked = AgentChange.add(program: "x", word: "weka", closed: ["brave"])
+    #expect(Model.lost(asked, Answer(word: "weka")) == nil && Model.lost(asked, Answer(word: "kea")) != nil && Model.lost(asked, Answer()) != nil)
+    #expect(Model.lost(.add(program: "x"), Answer(word: "kea")) == nil && Model.lost(.delete("kea"), Answer()) == nil)
 }

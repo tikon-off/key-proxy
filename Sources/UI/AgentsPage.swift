@@ -87,7 +87,7 @@ struct AgentsPage: View {
                             Text(verbatim: agent.word).text(14, .semibold).lineLimit(1).truncationMode(.middle)
                             Text(verbatim: agent.program).text(13, .regular, .faint).lineLimit(1)
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                        Text(count(agent, services)).text(13).frame(width: 130, alignment: .leading)
+                        Text(Self.count(agent, services)).text(13).frame(width: 130, alignment: .leading)
                         LastRequest(last: model.lastRequest { $0.agent == agent.word })
                     }
                 } controls: { _ in
@@ -113,7 +113,8 @@ struct AgentsPage: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 14)
     }
 
-    private func count(_ agent: Agent, _ services: [Service]) -> String {
+    /// How many of the services with a key the program can use.
+    static func count(_ agent: Agent, _ services: [Service]) -> String {
         let all = services.count, open = services.filter { !agent.closed.contains($0.id) }.count
         if all == 0 { return String(localized: "No keys yet") }
         if all == 1 { return String(localized: "\(open) of 1 key") }

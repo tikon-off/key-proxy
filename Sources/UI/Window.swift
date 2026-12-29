@@ -15,6 +15,7 @@ import SwiftUI
     let view = NSHostingView(rootView: MainView(model: model))
     view.sizingOptions = []
     window.contentView = view
+    model.window = window
     window.setContentSize(NSSize(width: 890, height: 680))
     return window
 }

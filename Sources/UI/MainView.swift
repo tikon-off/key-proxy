@@ -50,6 +50,7 @@ private struct TopBar: View {
             tab("Programs", .programs, "tab-programs")
             tab("About", .about, "tab-about")
         }
+        .disabled(model.busy)    // or what a change answers would land on another page
         .padding(3).background(Color.pill, in: Capsule())
         .frame(maxWidth: .infinity)
         .overlay(alignment: .trailing) {
@@ -77,7 +78,7 @@ private struct TopBar: View {
         Button(action: action) {
             Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 34, height: 34).background(Color.blue, in: Circle()).contentShape(Circle()).contentShape(.focusEffect, Circle())
-        }.buttonStyle(Bare()).help(title).accessibilityLabel(title).accessibilityIdentifier(id).disabled(!model.health.running)
+        }.buttonStyle(Bare()).help(title).accessibilityLabel(title).accessibilityIdentifier(id).disabled(model.busy || !model.health.running)
     }
 }
 
