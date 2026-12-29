@@ -70,7 +70,9 @@ private struct TopBar: View {
     private func tab(_ title: LocalizedStringKey, _ page: Model.Page, _ id: String) -> some View {
         let chosen = model.page == page
         return Button { model.go(page) } label: {
-            Text(title).text(13, chosen ? .semibold : .medium).padding(.horizontal, 18).frame(height: 28)
+            // Always as wide as in semibold, so the bar keeps its width when the tab changes.
+            Text(title).text(13, .semibold).hidden().overlay { Text(title).text(13, chosen ? .semibold : .medium) }
+                .padding(.horizontal, 18).frame(height: 28)
                 .background { if chosen { Capsule().fill(Color.seg).shadow(color: .black.opacity(0.16), radius: 1.5, y: 1) } }
                 .contentShape(Capsule()).contentShape(.focusEffect, Capsule())
         }.buttonStyle(Bare()).accessibilityIdentifier(id).accessibilityAddTraits(chosen ? .isSelected : [])
