@@ -561,6 +561,7 @@ part_trust() {
     has "macOS trusts it for that name" "$(security verify-cert -c $cert -p ssl -s api.tavily.com 2>&1)" "successful"
     fails "and for no other" security verify-cert -q -c $cert -p ssl -s api.example.com
     hasnt "the page no longer offers it" "$(pressable)" "|trust-api.tavily.com|"
+    has "the window is in front again after macOS asked" "$(front)" "Key Proxy"
     has "a program that uses macOS's checks reaches it with nothing set" "$(swift -e 'import Foundation
 let s = DispatchSemaphore(value: 0)
 URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) { _, r, e in print((r as? HTTPURLResponse)?.statusCode ?? -1, e.map { "\($0)" } ?? ""); s.signal() }.resume(); s.wait()' 2>&1)" "401"
@@ -571,6 +572,17 @@ URLSession.shared.dataTask(with: URL(string: "https://api.tavily.com/usage")!) {
     for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 4; screencapture -x out/shots/untrust-done.png
     hasnt "the trust is gone" "$(security dump-trust-settings -d 2>&1)" "Key Proxy api.tavily.com"
     fails "the name is given back" test -e /etc/resolver/api.tavily.com
+    has "the window is in front again after taking trust back" "$(front)" "Key Proxy"
+    press catch-tavily    # on again, from the window: the password, then macOS's trust right after
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1
+    /tmp/keys password "$PASSWORD"
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done
+    for _ in $(seq 60); do case $(front) in *SecurityAgent*) break ;; *) sleep 0.5 ;; esac; done; sleep 1; screencapture -x out/shots/catch-then-trust.png
+    has "catching from the window asks trust right away" "$(front)" SecurityAgent
+    echo "HAND text:admin key:return"
+    for _ in $(seq 240); do case $(front) in *SecurityAgent*) sleep 0.5 ;; *) break ;; esac; done; sleep 3; screencapture -x out/shots/catch-trusted.png
+    has "and macOS trusts it then" "$(security verify-cert -c $cert -p ssl -s api.tavily.com 2>&1)" "successful"
+    has "the window is in front after both" "$(front)" "Key Proxy"
     remove
 }
 
