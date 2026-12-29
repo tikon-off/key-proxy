@@ -615,6 +615,7 @@ part_subscription() {
     remove
 }
 
+declare -ft part_trust part_subscription    # defined after the first list: traced step by step too
 for part in ${PARTS:-update move changes agents window intercept trust subscription}; do
     case $part in
         update) [ -z "${2:-}" ] || { part_update "$1" "$2"; remove; } ;;
