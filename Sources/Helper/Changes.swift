@@ -61,8 +61,10 @@ final class Changes {
             let word = given ?? Rules.newWord(among: agents)
             if let problem = Rules.problem(withWord: word, among: agents) { throw Failure(problem) }
             var shut: [String] = []
+            let closed = closed ?? [], ids = Set(services.map(\.id))
+            if closed.count > services.count { throw Failure("Malformed request.") }    // the lock is held: no long lists
             for id in closed {
-                guard services.contains(where: { $0.id == id }) else { throw Failure("There is no such service.") }
+                guard ids.contains(id) else { throw Failure("There is no such service.") }
                 if !shut.contains(id) { shut.append(id) }
             }
             agents.append(Agent(word: word, program: program, closed: shut))

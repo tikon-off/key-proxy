@@ -77,6 +77,16 @@ private func keyed(_ id: String) -> Service { var service = known(id)!; service.
     #expect(try changes.changed(others, sent, services).0 == added.map { $0.word == "weka" ? Agent(word: "weka", program: "x", closed: ["brave"]) : $0 })
 }
 
+@Test func aRequestWithoutWordOrClosuresStillReads() throws {
+    let changes = Changes(Store(dir: try folder())), services = [keyed("tavily"), keyed("brave")]
+    for old in [#"{"add":{"program":"x"}}"#, #"{"add":{"program":"x","word":null,"closed":null}}"#] {
+        let asked = try JSONDecoder().decode(AgentChange.self, from: Data(old.utf8))
+        guard case .add("x", nil, nil) = asked else { Issue.record("\(old)"); continue }
+        #expect(try changes.changed([], asked, services).0.map(\.closed) == [[]])
+    }
+    #expect(throws: Failure.self) { try changes.changed([], .add(program: "x", closed: ["brave", "brave", "brave"]), services) }
+}
+
 @Test func theListOfAgentsIsKeptAndADeletedServiceLeavesIt() throws {
     let store = Store(dir: try folder()), changes = Changes(store)
     #expect(store.agents().isEmpty)

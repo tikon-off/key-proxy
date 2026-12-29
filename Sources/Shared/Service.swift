@@ -145,8 +145,9 @@ public let birds = """
 /// What the owner does to agents. None of it asks for the password: an unknown program passes as "unnamed" with
 /// everything a service allows, so no setting of an agent can grant more than a program has without one.
 public enum AgentChange: Codable, Sendable {
-    /// `word`: nil leaves the choice to the helper. `closed`: the services it starts without.
-    case add(program: String, word: String? = nil, closed: [String] = [])
+    /// `word`: nil leaves the choice to the helper. `closed`: the services it starts without. Both are optional so
+    /// that a request without them, as before there were such fields, still reads: a default value would not do that.
+    case add(program: String, word: String? = nil, closed: [String]? = nil)
     case rename(String, to: String)
     case delete(String)
     case allow(String, service: String, Bool)    // false closes the service for the agent
