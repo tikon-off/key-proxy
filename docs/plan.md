@@ -136,5 +136,8 @@ Key files and added services stay, switched on until switched off, as now. The l
 - **The window comes back** after macOS's password or trust window, and turning catching on asks macOS's trust right away.
 - **After attacks of separate agents** (adding a program; the terms) and reviews of each part: an old request still reads, the list of closed services is bounded, the password window says "through" a day, a rotation of the log under a reading is not shown.
 
+## Version 0.6.1
+- **The tabs stay put.** Each tab keeps the width of its semibold title, so the bar no longer moves by a pixel when the chosen tab changes.
+
 ## Next
 - **Prompt injection.** Everything an agent reads from a search service, and everything it sends to a model, passes here. First a study: which checks exist that run on this Mac without sending text anywhere, how often they are wrong, and what they cost in time; and whether checking what leaves (a key or a file in a search query) does more good than guessing what came in. Caddy cannot read bodies on its own, so a check means a new part in the path of requests.
