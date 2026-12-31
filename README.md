@@ -1,5 +1,7 @@
 # Key Proxy
 
+**Credential isolation for AI agents.**
+
 A Mac app that keeps API keys away from AI agents. Agents use a service through a local address; Key Proxy adds the key on the way, so an agent never sees it. You add, replace, delete and switch on keys in one window, and macOS asks for your password each time.
 
 It needs macOS 26 or later and Apple silicon. It is free and open source.
